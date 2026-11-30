@@ -49,7 +49,7 @@ Liest alle CSV-Exporte im Ordner, auch überlappende, und schreibt einen Markdow
     notiz ersetze NAME     [-z] [--probe]  < text.md
     notiz aendere NAME     [-z] [--probe]  < blöcke.txt
 
-Den Vault nennt die Umgebungsvariable `OBSIDIAN_VAULT`. `neu` legt keine Ordner an und lehnt vergebene Namen ab. `aendere` liest Blöcke aus `@@@ alt`, altem Text, `@@@ neu`, neuem Text und `@@@ ende`. Jeder alte Text muss genau einmal vorkommen, sonst ändert sich nichts. Sicherungen liegen unter `~/.local/state/notiz/`.
+Den Vault nennt die Umgebungsvariable `OBSIDIAN_VAULT`. `neu` legt keine Ordner an und lehnt vergebene Namen ab. `aendere` liest Blöcke aus `@@@ alt`, altem Text, `@@@ neu`, neuem Text und `@@@ ende`. Jeder alte Text muss genau einmal vorkommen, sonst ändert sich nichts. Enthält der neue Text den alten und steht er schon in der Datei, war der Block schon angewendet, etwa bei einem doppelt eingefügten Befehl. Auch dann ändert sich nichts. Sicherungen liegen unter `~/.local/state/notiz/`.
 
 Mit `-z` (`--zwischenablage`) kommt der Text aus der Zwischenablage statt aus der Standardeingabe. So bleibt langer Inhalt aus dem Terminal heraus, in dem Bash beim Einfügen vieler Zeilen die Anzeige durcheinanderbringt. Die Reihenfolge ist wichtig, weil das Kopieren des Befehls die Zwischenablage überschreibt:
 
