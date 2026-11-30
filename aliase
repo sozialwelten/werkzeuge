@@ -19,3 +19,23 @@ alias visualisierung='cava'
 alias aufnahme='arecord -D pulse -f cd -c 1 -t wav aufnahmetest.wav'
 alias podcast='echo "toot post \"Beschreibung #Hashtag\" --media aufnahmetest.wav"'
 alias background-noise-enterprise='play -n -c1 synth whitenoise lowpass -1 120 lowpass -1 120 lowpass -1 120'
+
+# tmux: eine benannte Sitzung je Assistenz oder Thema (README, Abschnitt tmux)
+_sitzung() {
+    if [ -z "$1" ]; then tmux ls 2>/dev/null || echo "Keine laufenden Sitzungen"; return; fi
+    if [ -n "$TMUX" ]; then
+        tmux has-session -t "=$1" 2>/dev/null || tmux new -d -s "$1"
+        tmux switch-client -t "=$1"
+    else
+        tmux new -A -s "$1"
+    fi
+}
+alias sitzung='_sitzung'
+alias sitzungen='tmux ls'
+
+# Letzte Zeilen des aktuellen tmux-Fensters in die Zwischenablage (Vorgabe 40)
+_ausgabe() {
+    [ -n "$TMUX" ] || { echo "ausgabe geht nur innerhalb von tmux"; return 1; }
+    tmux capture-pane -pJ -S -"${1:-40}" | wl-copy && echo "Letzte ${1:-40} Zeilen in der Zwischenablage"
+}
+alias ausgabe='_ausgabe'

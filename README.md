@@ -94,13 +94,30 @@ Kleine Shell-Aliase, die auf allen Rechnern gelten sollen. Einbinden mit einer Z
 
     [ -f ~/Arbeitsmappe_Lokal/Code/werkzeuge/aliase ] && . ~/Arbeitsmappe_Lokal/Code/werkzeuge/aliase
 
-Gebraucht werden je nach Alias `nmcli`, `cava`, `arecord`, `toot` und `play` (Paket `sox`).
+Gebraucht werden je nach Alias `nmcli`, `cava`, `arecord`, `toot` und `play` (Paket `sox`). Die tmux-Befehle `sitzung`, `sitzungen` und `ausgabe` beschreibt der Abschnitt tmux.
 
 ## trialog_abende
 
     trialog_abende --db bestand.sqlite --aus abende.md [--katalog scans.csv] [--liste abende.md] [--website ordner] [--dateien zuordnung.csv]
 
 Abende kommen aus Ordnern, deren Name ein Datum JJMMTT trägt, mit oder ohne vorangestelltes `∆`, `∆1`, `∆C` oder `∆Ort` und mit oder ohne Zyklus, etwa `∆1_090624_1.1`, `∆_090708` oder `121017_1.23`, und aus Markdown-Tabellen mit einer Spalte „Datum“; `--liste` lässt sich mehrfach angeben. Abende werden über das Datum zusammengeführt, zwei Abende am selben Tag bleiben getrennt, wenn ihr Zyklus verschieden ist. Weicht das Datum der Liste von dem der Kennung ab, meldet der Bericht das unter „Zu prüfen“, ebenso Nummern wie `#161`, die nicht zur Reihenfolge der Daten passen. Abende, die nicht aus der Liste stammen, werden einem Nachbarn zugeschlagen, wenn derselbe Zyklus innerhalb von drei Wochen schon vorkommt; Abende aus Ordnernamen auch am selben Tag oder ohne Zyklus und ohne eigene Fotos am Tag nach einem Abend. Auch das steht unter „Zu prüfen“. `--website` liest eine WordPress-Sicherung als JSON (`posts_*.json` und `categories_*.json`, etwa aus `/wp-json/wp/v2/posts`) und übernimmt je Beitrag Kennung, Nummer, Bildtitel, Ort und Link. Passt das Datum einer Kennung nicht zur Veröffentlichung, wird der Abend über die Adresse des Beitrags oder ein berichtigtes Jahr eingeordnet und gemeldet, ebenso Nummern, die auf der Website doppelt vergeben sind. Fotos zählen zu einem Abend, wenn sie ein Kameramodell in den Bilddaten haben und zwischen 12 Uhr und 6 Uhr am Morgen danach aufgenommen sind, gleiche Inhalte einmal. Scanner nimmt `--ohne-kamera` aus, voreingestellt ist `oj_g510n`. Aus einem Scankatalog kommen Blätter mit passendem Datum oder passender Kennung dazu, vermutete Daten werden als unsicher markiert. Der Bericht enthält nur Struktur und Titel. `--dateien` schreibt alle Zuordnungen als CSV.
+
+## tmux
+
+`tmux.conf` enthält die gemeinsamen Einstellungen für tmux: Maus an (das Mausrad blättert im Verlauf, Markieren kopiert über `wl-copy` in die Zwischenablage), 50.000 Zeilen Verlauf, Fenster ab 1 gezählt, Sitzungsname fett links im Statusbalken. Einbinden mit einer Zeile in `~/.tmux.conf`:
+
+    source-file ~/Arbeitsmappe_Lokal/Code/werkzeuge/tmux.conf
+
+Gearbeitet wird mit einer benannten Sitzung je Assistenz oder Thema, etwa `gesamt`, `anoxinon` oder `bilanz`. Dafür stehen in `aliase` drei Befehle:
+
+    sitzung NAME   öffnet die Sitzung NAME oder holt sie zurück, innerhalb von tmux wird dorthin gewechselt
+    sitzung        listet die laufenden Sitzungen
+    sitzungen      dasselbe
+    ausgabe [N]    kopiert die letzten N Zeilen des aktuellen Fensters in die Zwischenablage, Vorgabe 40
+
+Die wichtigsten Tasten, jeweils nach Strg+b: `d` koppelt ab, die Sitzung läuft im Hintergrund weiter. `$` benennt die Sitzung um. `[` schaltet in den Blättermodus, Bild hoch und Bild runter blättern, `q` beendet ihn. `c` öffnet ein neues Fenster, `n` und `p` wechseln zwischen den Fenstern. Hängt die grafische Oberfläche, geht es auf einer Textkonsole (Strg+Alt+F3) mit `tmux attach -t NAME` weiter.
+
+Gebraucht werden `tmux` und `wl-copy` (Paket `wl-clipboard`).
 
 ## Einrichtung
 
@@ -115,4 +132,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 ## Lizenz
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `notiz`, `post`, `cr2`, `einrichten`, `aliase`, `trialog_abende`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `notiz`, `post`, `cr2`, `einrichten`, `aliase`, `trialog_abende`, `tmux.conf`: GPL-3.0-or-later, Lizenztext in `LICENSE`
