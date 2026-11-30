@@ -89,7 +89,7 @@ else
 	OFILE="-"
 fi
  
-# Output resolution defaults to 72 unless given:
+# Output resolution defaults to 90 unless given:
 if [ ! -z "$3" ]; then
 	res="$3"
 else
