@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Was in einigen Ablageordnern liegt, als Notiz für einen Obsidian-Vault, mit Vergleich zum letzten Lauf.
 
 Gedacht für Rechner, auf denen mehrere Menschen oder Assistenzen Daten anlegen, verschieben

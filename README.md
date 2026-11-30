@@ -133,4 +133,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 ## Lizenz
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `notiz`, `post`, `cr2`, `einrichten`, `aliase`, `trialog_abende`, `vault-statistik`, `tmux.conf`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `notiz`, `post`, `cr2`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `vault-statistik`, `tmux.conf`: GPL-3.0-or-later, Lizenztext in `LICENSE`
