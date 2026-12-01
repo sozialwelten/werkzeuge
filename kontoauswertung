@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Kontoumsätze auswerten: wiederkehrende Zahlungen, Zahlungskalender, Kategorien.
 
-  kontoauswertung ORDNER_MIT_CSV --regeln regeln.toml --aus bericht.md [--monate 12]
+  kontoauswertung ORDNER_MIT_CSV --regeln regeln.toml --aus bericht.md [--monate 12] [--sicherung ORDNER]
 
 Liest alle CSV-Exporte im Ordner (Format Santander/Openbank: Kopfzeile
 „Buchungsdatum;Wertstellung;Betrag(EUR);Saldo(EUR);Verwendungszweck“),
 entfernt Doppelungen aus überlappenden Exporten und schreibt einen Bericht:
 
+0. Prüfung der Exporte: je Export Zeitraum, Zahl der Buchungen und ob die
+   Saldenkette geschlossen ist, also jeder Saldo aus dem vorigen und dem Betrag
+   folgt; dazu Abweichungen zwischen überlappenden Exporten und Brüche in der
+   zusammengeführten Kette, an denen Buchungen fehlen oder doppelt stehen
 1. Zahlungskalender für die kommenden Monate mit dem tatsächlichen
    Fälligkeitsmonat jeder Zahlung, auch der jährlichen und vierteljährlichen,
    und dem üblichen übrigen Verbrauch (Median der letzten sechs Monate) als Vergleich
@@ -15,6 +19,9 @@ entfernt Doppelungen aus überlappenden Exporten und schreibt einen Bericht:
 4. Kontoverlauf je Monat: tiefster und höchster Stand, Ein- und Ausgänge
 5. Ausgaben je Kategorie und Monat
 6. Zahlungen, die nirgends zugeordnet sind
+
+Die bisherige Fassung des Berichts wird vor dem Überschreiben mit ihrem Datum
+in einen Sicherungsordner kopiert, sonst in Berichte neben dem CSV-Ordner.
 
 Wiederkehrende Zahlungen erkennt das Programm selbst an gleichem Gegenüber,
 ähnlichem Betrag und regelmäßigem Abstand. Was es nicht erkennen kann, etwa
@@ -27,10 +34,11 @@ Lizenz: GPL-3.0-or-later
 import argparse
 import csv
 import re
+import shutil
 import statistics
 import sys
 import tomllib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -62,27 +70,185 @@ def monat_plus(d, n):
     return date(j, m, tag)
 
 
-def einlesen(ordner):
-    zeilen = {}
-    for f in sorted(Path(ordner).glob("*.csv")):
-        text = f.read_text(encoding="utf-8-sig").replace("\r", "").split("\n")
+def cent(x):
+    return round(x * 100)
+
+
+def schluessel(u):
+    return (u["datum"], cent(u["betrag"]), cent(u["saldo"]))
+
+
+def datei_lesen(f):
+    """Buchungen eines Exports in Dateireihenfolge. Die Zeilen vor der Kopfzeile
+    (Kontonummer, Inhaber) werden nie gelesen oder ausgegeben."""
+    text = f.read_text(encoding="utf-8-sig").replace("\r", "").split("\n")
+    try:
+        start = next(i for i, z in enumerate(text) if z.startswith("Buchungsdatum;"))
+    except StopIteration:
+        return None, 0
+    zeilen, unlesbar = [], 0
+    for x in csv.reader(text[start + 1:], delimiter=";"):
+        if not any(s.strip() for s in x):
+            continue
         try:
-            start = next(i for i, z in enumerate(text) if z.startswith("Buchungsdatum;"))
-        except StopIteration:
+            u = {"datum": datetime.strptime(x[0].strip(), "%d.%m.%Y").date(),
+                 "betrag": zahl(x[2]), "saldo": zahl(x[3]),
+                 "text": re.sub(r"\s+", " ", x[4]).strip()}
+        except (IndexError, ValueError):
+            unlesbar += 1
+            continue
+        u["pos"] = len(zeilen)
+        zeilen.append(u)
+    return zeilen, unlesbar
+
+
+def kette(zeilen, doppelte_weglassen=False):
+    """Ordnet Buchungen so, dass jeder Saldo vor der Buchung (Saldo minus Betrag)
+    dem Saldo nach der vorigen entspricht, und meldet, wo das nicht gelingt.
+    Innerhalb eines Tages ist die Reihenfolge im Export nicht verlässlich,
+    deshalb ergibt sie sich aus den Salden. Eine Buchung, die die Kette bricht
+    und mit Datum, Betrag und Saldo einer schon eingereihten gleicht, ist doppelt
+    exportiert; mit doppelte_weglassen zählt sie nicht mit."""
+    tage = defaultdict(list)
+    for u in zeilen:
+        tage[u["datum"]].append(u)
+    folge, brueche, stand = [], [], None
+    for tag in sorted(tage):
+        rest = sorted(tage[tag], key=lambda u: u["pos"])
+        while rest:
+            passend = [] if stand is None else [u for u in rest if cent(u["saldo"] - u["betrag"]) == stand]
+            if passend:
+                u = next((k for k in passend
+                          if any(v is not k and cent(v["saldo"] - v["betrag"]) == cent(k["saldo"]) for v in rest)),
+                         passend[0])
+            else:
+                saldi = [cent(v["saldo"]) for v in rest]
+                u = next((v for v in rest if cent(v["saldo"] - v["betrag"]) not in saldi), rest[0])
+                if stand is not None:
+                    doppelt = any(schluessel(v) == schluessel(u) for v in folge[-50:])
+                    brueche.append({"datum": tag, "art": "doppelt" if doppelt else "lücke",
+                                    "vorher": stand / 100, "ansatz": cent(u["saldo"] - u["betrag"]) / 100,
+                                    "betrag": u["betrag"], "saldo": u["saldo"]})
+                    if doppelt and doppelte_weglassen:
+                        rest.remove(u)
+                        continue
+            folge.append(u)
+            rest.remove(u)
+            stand = cent(u["saldo"])
+    return folge, brueche
+
+
+def zusammenfuehren(exporte):
+    """Führt überlappende Exporte zusammen. Gleich sind Buchungen mit gleichem
+    Datum, Betrag und Saldo danach. Kommt eine solche Buchung in einem Export
+    mehrfach vor, zählt sie so oft wie im Export mit den meisten Vorkommen;
+    der Text kommt aus dem neuesten Export."""
+    gruppen, texte = {}, defaultdict(set)
+    for e in exporte:
+        je = defaultdict(list)
+        for u in e["zeilen"]:
+            je[schluessel(u)].append(u)
+        for k, liste in je.items():
+            texte[k].add(tuple(sorted(u["text"] for u in liste)))
+            alt = gruppen.get(k)
+            if alt is None or (len(liste), e["bis"]) >= (len(alt[0]), alt[1]):
+                gruppen[k] = (liste, e["bis"])
+    alle = [u for liste, _ in gruppen.values() for u in liste]
+    abweichend = sum(1 for k in gruppen if len({t for t in texte[k] if len(t) == len(gruppen[k][0])}) > 1)
+    return alle, abweichend
+
+
+def vergleich(a, b):
+    """Vergleicht zwei Exporte in ihrem gemeinsamen Zeitraum ohne die beiden
+    Randtage, die ein Export nur zum Teil enthalten kann."""
+    von, bis = max(a["von"], b["von"]) + timedelta(days=1), min(a["bis"], b["bis"]) - timedelta(days=1)
+    if von > bis:
+        return None
+    ka = Counter(schluessel(u) for u in a["zeilen"] if von <= u["datum"] <= bis)
+    kb = Counter(schluessel(u) for u in b["zeilen"] if von <= u["datum"] <= bis)
+    return {"von": von, "bis": bis, "nur_a": sum((ka - kb).values()), "nur_b": sum((kb - ka).values())}
+
+
+def anzahl(n, eins, mehr):
+    return f"{n} {eins if n == 1 else mehr}"
+
+
+def bruch_text(b, weggelassen=False):
+    if b["art"] == "doppelt":
+        return (f"Buchung über {euro(b['betrag'])} mit Saldo {euro(b['saldo'])} steht doppelt"
+                + (", sie zählt einmal." if weggelassen else "."))
+    return (f"Saldo vorher {euro(b['vorher'])}, die nächste Buchung setzt bei {euro(b['ansatz'])} an, "
+            f"es fehlen Buchungen über zusammen {euro(b['ansatz'] - b['vorher'])}.")
+
+
+def einlesen(ordner):
+    exporte = []
+    for f in sorted(Path(ordner).glob("*.csv")):
+        zeilen, unlesbar = datei_lesen(f)
+        if zeilen is None:
             print(f"übersprungen, kein Kontoexport: {f.name}", file=sys.stderr)
             continue
-        for x in csv.reader(text[start + 1:], delimiter=";"):
-            if len(x) >= 5 and x[0]:
-                zeilen[tuple(x[:5])] = x
-    umsaetze = []
-    for x in zeilen.values():
-        umsaetze.append({
-            "datum": datetime.strptime(x[0], "%d.%m.%Y").date(),
-            "betrag": zahl(x[2]), "saldo": zahl(x[3]),
-            "text": re.sub(r"\s+", " ", x[4]).strip(),
-        })
-    umsaetze.sort(key=lambda u: u["datum"])
-    return umsaetze
+        if not zeilen:
+            print(f"übersprungen, keine Buchungen: {f.name}", file=sys.stderr)
+            continue
+        _, brueche = kette(zeilen)
+        exporte.append({"name": f.name, "zeilen": zeilen, "unlesbar": unlesbar, "brueche": brueche,
+                        "von": min(u["datum"] for u in zeilen), "bis": max(u["datum"] for u in zeilen)})
+    if not exporte:
+        return [], {}
+    exporte.sort(key=lambda e: (e["von"], e["bis"]))
+    alle, abweichend = zusammenfuehren(exporte)
+    umsaetze, brueche = kette(alle, doppelte_weglassen=True)
+    vergleiche = [(a, b, vergleich(a, b)) for a, b in zip(exporte, exporte[1:])]
+    pruefung = {"exporte": exporte, "brueche": brueche, "abweichend": abweichend,
+                "vergleiche": [(a, b, v) for a, b, v in vergleiche if v]}
+    return umsaetze, pruefung
+
+
+def pruefung_text(p, umsaetze):
+    """Abschnitt „Prüfung“: je Export Zeitraum, Zahl der Buchungen und ob die
+    Saldenkette geschlossen ist, dann alle Auffälligkeiten."""
+    aus = ["## Prüfung", ""]
+    aus.append("| Export | Zeitraum | Buchungen | Saldenkette |")
+    aus.append("|---|---|---|---|")
+    for e in p["exporte"]:
+        zustand = anzahl(len(e["brueche"]), "Bruch", "Brüche") if e["brueche"] else "lückenlos"
+        if e["unlesbar"]:
+            zustand += f", {anzahl(e['unlesbar'], 'Zeile', 'Zeilen')} nicht lesbar"
+        aus.append(f"| {e['name']} | {e['von']:%d.%m.%Y} bis {e['bis']:%d.%m.%Y} | {len(e['zeilen'])} | {zustand} |")
+    aus.append("")
+    meldungen = []
+    for e in p["exporte"]:
+        for b in e["brueche"][:10]:
+            meldungen.append(f"- {e['name']}, {b['datum']:%d.%m.%Y}: {bruch_text(b)}")
+        if len(e["brueche"]) > 10:
+            meldungen.append(f"- {e['name']}: {len(e['brueche']) - 10} weitere Brüche.")
+        if e["unlesbar"]:
+            meldungen.append(f"- {e['name']}: {anzahl(e['unlesbar'], 'Zeile', 'Zeilen')} nach der Kopfzeile "
+                             "ließen sich nicht lesen und fehlen in der Auswertung.")
+    for a, b, v in p["vergleiche"]:
+        if v["nur_a"] or v["nur_b"]:
+            meldungen.append(f"- {a['name']} und {b['name']} weichen vom {v['von']:%d.%m.%Y} bis {v['bis']:%d.%m.%Y} voneinander ab: "
+                             f"{anzahl(v['nur_a'], 'Buchung', 'Buchungen')} nur im ersten, {v['nur_b']} nur im zweiten.")
+    for b in p["brueche"][:20]:
+        meldungen.append(f"- Zusammengeführt, {b['datum']:%d.%m.%Y}: {bruch_text(b, True)}")
+    if len(p["brueche"]) > 20:
+        meldungen.append(f"- Zusammengeführt: {len(p['brueche']) - 20} weitere Brüche.")
+    gesamt = (f"Zusammengeführt ergeben die Exporte {len(umsaetze)} Buchungen vom {umsaetze[0]['datum']:%d.%m.%Y} "
+              f"bis {umsaetze[-1]['datum']:%d.%m.%Y}")
+    if meldungen:
+        aus.append(gesamt + ". Auffällig ist:")
+        aus.append("")
+        aus += meldungen
+    else:
+        teil = " und stimmen in ihren Überschneidungen überein" if p["vergleiche"] else ""
+        aus.append(f"Alle Exporte sind in sich lückenlos{teil}. {gesamt}, die Saldenkette ist geschlossen.")
+    if p["abweichend"]:
+        aus.append("")
+        aus.append(f"{anzahl(p['abweichend'], 'Buchung steht', 'Buchungen stehen')} in mehreren Exporten "
+                   "mit verschiedenem Verwendungszweck und zählen einmal, mit dem Text aus dem neueren Export.")
+    aus.append("")
+    return aus, len(meldungen)
 
 
 def gegenueber(text):
@@ -219,13 +385,14 @@ def termine(e, von, bis):
             yield t
 
 
-def bericht(umsaetze, wk, regeln, monate, heute):
+def bericht(umsaetze, wk, regeln, monate, heute, pruefung):
     aus = []
     erster, letzter = umsaetze[0]["datum"], umsaetze[-1]["datum"]
     stand = umsaetze[-1]["saldo"]
     aus.append(f"Stand: {date.today():%d.%m.%Y}. Ausgewertet sind {len(umsaetze)} Umsätze vom {erster:%d.%m.%Y} bis {letzter:%d.%m.%Y}. "
                f"Kontostand am {letzter:%d.%m.%Y}: {euro(stand)}.")
     aus.append("")
+    aus += pruefung
 
     # 1. Kalender
     aus.append("## Zahlungskalender")
@@ -392,6 +559,22 @@ def bericht(umsaetze, wk, regeln, monate, heute):
     return "\n".join(aus) + "\n"
 
 
+def sichern(ziel, neu, ordner):
+    """Legt die bisherige Fassung des Berichts mit ihrem Datum im Sicherungsordner
+    ab, bevor sie ersetzt wird. Unveränderte Berichte werden nicht gesichert."""
+    ziel = Path(ziel)
+    if not ziel.exists() or ziel.read_text(encoding="utf-8") == neu:
+        return None
+    ordner = Path(ordner)
+    ordner.mkdir(exist_ok=True)
+    zeit = datetime.fromtimestamp(ziel.stat().st_mtime)
+    kopie = ordner / f"{ziel.stem} {zeit:%Y-%m-%d}{ziel.suffix}"
+    if kopie.exists():
+        kopie = ordner / f"{ziel.stem} {zeit:%Y-%m-%d %H%M}{ziel.suffix}"
+    shutil.copy2(ziel, kopie)
+    return kopie
+
+
 def main():
     ap = argparse.ArgumentParser(description="Kontoumsätze auswerten")
     ap.add_argument("ordner")
@@ -399,16 +582,26 @@ def main():
     ap.add_argument("--aus", required=True)
     ap.add_argument("--monate", type=int, default=12)
     ap.add_argument("--heute", help="Stichtag JJJJ-MM-TT, sonst der letzte Umsatz")
+    ap.add_argument("--sicherung", help="Ordner für die bisherige Fassung des Berichts, "
+                                        "sonst Berichte neben dem CSV-Ordner")
     args = ap.parse_args()
     regeln = regeln_lesen(args.regeln)
-    umsaetze = einlesen(args.ordner)
+    umsaetze, pruefung = einlesen(args.ordner)
     if not umsaetze:
         sys.exit("Keine Umsätze gefunden.")
     heute = date.fromisoformat(args.heute) if args.heute else umsaetze[-1]["datum"]
     zuordnen(umsaetze, regeln)
     wk = wiederkehrend(umsaetze, regeln, heute)
-    Path(args.aus).write_text(bericht(umsaetze, wk, regeln, args.monate, heute), encoding="utf-8")
-    print(f"{len(umsaetze)} Umsätze, {sum(1 for e in wk if e['aktiv'])} wiederkehrende Zahlungen. Bericht: {args.aus}")
+    pruef, auffaellig = pruefung_text(pruefung, umsaetze)
+    text = bericht(umsaetze, wk, regeln, args.monate, heute, pruef)
+    kopie = sichern(args.aus, text, args.sicherung or Path(args.ordner).resolve().parent / "Berichte")
+    Path(args.aus).write_text(text, encoding="utf-8")
+    print(f"{len(umsaetze)} Umsätze aus {len(pruefung['exporte'])} Exporten, "
+          f"{sum(1 for e in wk if e['aktiv'])} wiederkehrende Zahlungen. Bericht: {args.aus}")
+    print("Prüfung: " + (f"{auffaellig} Auffälligkeiten, siehe Abschnitt Prüfung im Bericht." if auffaellig
+                         else "alle Exporte lückenlos, Saldenkette geschlossen."))
+    if kopie:
+        print(f"Bisherige Fassung gesichert: {kopie}")
 
 
 if __name__ == "__main__":
