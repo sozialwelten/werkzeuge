@@ -7,13 +7,13 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `bestand` | Bestandsaufnahme eines Archivordners: erfasst jede Datei mit Größe, SHA-256 und, wo vorhanden, Aufnahmedatum und Kamera in einer SQLite-Datei, schreibt einen Strukturbericht (Dateiarten, Zeiträume, RAW-JPG-Paare, Doppelungen innerhalb und zwischen Ordnern) und prüft andere Ordner gegen den Katalog. Ein abgebrochener Lauf macht beim nächsten Aufruf weiter. Aufruf siehe unten | `python3`, für die Aufnahmedaten `exiftool` (Paket `libimage-exiftool-perl`) |
 | `trialog_abende` | Katalog je Trialog-Abend: ordnet Fotos aus dem Katalog von `bestand`, Abendordner, gescannte Blätter und Beiträge einer WordPress-Sicherung den Abenden zu und listet Tage mit vielen Fotos, die keinem Abend zugeordnet sind. Aufruf siehe unten | `python3` |
 | `obsidian_ordnen` | benennt und verschiebt Notizen eines Obsidian-Vaults nach einer Plan-Datei, zieht dabei alle Links nach, wandelt YAML-Köpfe in eine schlichte Zeile um und setzt Hashtags. Zeigt ohne `--ausfuehren` nur an, was geschehen würde, und legt vor dem Ausführen eine Sicherung an. Aufruf siehe unten | `python3` |
-| `vault-statistik` | zählt Notizen, Wörter, Zeichen und Normseiten eines Obsidian-Vaults, zeigt für die letzten Tage, wann Notizen zuletzt geändert wurden und wie viele Änderungen über `notiz` liefen, und führt je Rechner eine Zeitreihe in `~/.local/state/vault-statistik.csv`. `--tage N` für einen längeren Rückblick, `--verlauf` für die Zeitreihe | `python3` |
 | `ablage_bericht` | schreibt eine Obsidian-Notiz mit der obersten Ebene von Ordnern, je Eintrag Größe und letzte Änderung, dazu den freien Platz des Laufwerks. Ab dem zweiten Lauf steht oben, was neu, verschwunden oder deutlich größer oder kleiner geworden ist. Aufruf siehe unten | `python3`, `du` |
 | `kontoauswertung` | wertet CSV-Exporte eines Girokontos (Santander/Openbank) aus: erkennt wiederkehrende Zahlungen und zeigt jede im Monat ihrer tatsächlichen Fälligkeit, auch jährliche, prüft jeden Export und die zusammengeführten Umsätze über die Saldenkette auf fehlende und doppelte Buchungen, rechnet den Kontostand für die kommenden Monate voraus und liefert Tilgungspläne, Kontoverlauf, Ausgaben je Kategorie und nicht zugeordnete Zahlungen. Persönliche Zuordnungen stehen in einer eigenen Regeldatei, ein Muster liegt als `regeln.beispiel.toml` bei. Aufruf siehe unten | `python3` ab 3.11 |
-| `notiz` | liest, legt an und ändert Notizen in einem Obsidian-Vault, Text aus der Zwischenablage oder über die Standardeingabe. Gedacht für die Arbeit mit einer Assistenz im Chat: Sie gibt fertige Befehle, der Mensch führt sie aus. `karte` zeigt alle Notizen mit Stand und erstem Satz, `zeige --kopieren` legt Notizen in die Zwischenablage, `-z` liest neuen Text aus ihr und fragt nach einer Prüfung, ob geschrieben wird, `--probe` prüft nur. Vor jeder Änderung eine Sicherung. Aufruf siehe unten | `python3`, für die Zwischenablage `wl-copy` und `wl-paste` (Paket `wl-clipboard`), `xclip` oder `xsel` |
 | `post` | durchsucht die lokale Mailablage von Thunderbird nach Absender, Empfänger, Betreff, Inhalt und Zeitraum, zeigt Mails als Text oder legt sie in die Zwischenablage, speichert Anhänge und .eml-Dateien und öffnet fertige Entwürfe mit Text aus der Zwischenablage und Anhängen. Liest nur, braucht keine Zugangsdaten, abgeschickt wird von Hand in Thunderbird. Aufruf siehe unten | `python3` ab 3.9, Thunderbird mit offline gespeicherten Mails, für die Zwischenablage `wl-copy` und `wl-paste` (Paket `wl-clipboard`) |
 | `cr2` | wandelt alle CR2-Rohdateien im aktuellen Ordner in JPEG um, vorhandene JPEGs bleiben unangetastet | `darktable-cli` (Paket `darktable`) |
 | `pdf_reduktion` | verkleinert eine PDF durch verlustbehaftete Neukomprimierung: `pdf_reduktion eingabe.pdf [ausgabe.pdf] [dpi]`, Standard 90 dpi. Ohne Ausgabedatei geht das Ergebnis auf die Standardausgabe. Wird die Datei nicht kleiner, steht in der Ausgabe eine Kopie des Originals | `gs` (Paket `ghostscript`) |
+
+`notiz`, `vault-statistik` und `vault-pruefung` für die Arbeit mit einem Markdown-Vault sind nach [vault-assistenz](https://github.com/sozialwelten/vault-assistenz) umgezogen, dort mit der Arbeitsweise, für die sie gebaut sind.
 
 ## bestand
 
@@ -46,28 +46,6 @@ Vor dem Überschreiben kopiert das Programm die bisherige Fassung des Berichts m
 
 Die Regeldatei vergibt lesbare Namen und Kategorien, ergänzt Verträge, die das Programm nicht selbst erkennt, und trägt Termine und Kredite ein. Sie enthält persönliche Daten und gehört deshalb nicht in dieses Repo, sondern zu den Kontoauszügen.
 
-## notiz
-
-    notiz liste [ORDNER]
-    notiz karte [ORDNER]
-    notiz zeige NAME [NAME …] [--kopieren]
-    notiz neu ORDNER/NAME  [-z] [--probe]  < text.md
-    notiz ersetze NAME     [-z] [--probe]  < text.md
-    notiz aendere NAME     [-z] [--probe]  < blöcke.txt
-
-Den Vault nennt die Umgebungsvariable `OBSIDIAN_VAULT`. `neu` legt keine Ordner an und lehnt vergebene Namen ab. `aendere` liest Blöcke aus `@@@ alt`, altem Text, `@@@ neu`, neuem Text und `@@@ ende`. Jeder alte Text muss genau einmal vorkommen, sonst ändert sich nichts. Enthält der neue Text den alten und steht er schon in der Datei, war der Block schon angewendet, etwa bei einem doppelt eingefügten Befehl. Auch dann ändert sich nichts. Sicherungen liegen unter `~/.local/state/notiz/`.
-
-Mit `-z` (`--zwischenablage`) kommt der Text aus der Zwischenablage statt aus der Standardeingabe. So bleibt langer Inhalt aus dem Terminal heraus, in dem Bash beim Einfügen vieler Zeilen die Anzeige durcheinanderbringt. Die Reihenfolge ist wichtig, weil das Kopieren des Befehls die Zwischenablage überschreibt:
-
-1. Den kurzen Befehl kopieren und starten, etwa `notiz aendere "Finanzen" -z`.
-2. `notiz` wartet. Jetzt den Inhalt kopieren und Enter drücken. Steht noch der Befehl in der Zwischenablage, sagt `notiz` das und wartet weiter.
-3. `notiz` prüft und zeigt eine Übersicht: bei `aendere` für jeden Block, ob er genau einmal passt, bei `neu` und `ersetze` Ziel, Zeilenzahl, erste und letzte Zeile und die Hinweise zu YAML-Kopf, Überschrift, Stand-Zeile und Hashtags.
-4. `notiz` fragt `Schreiben? [j/N]`. Nur `j` schreibt.
-
-Passt bei `aendere` ein Block nicht, nennt `notiz` alle fehlerhaften Blöcke und schreibt nichts.
-
-`--probe` macht dieselbe Prüfung und schreibt nie, mit der Standardeingabe wie mit `-z`. Damit lassen sich vorbereitete Änderungen testen, etwa von einer Assistenz, die die Datei nicht vorher gesehen hat.
-
 ## post
 
     post ordner
@@ -77,7 +55,7 @@ Passt bei `aendere` ein Block nicht, nennt `notiz` alle fehlerhaften Blöcke und
     post eml ID [--ziel ORDNER]
     post entwurf --an ADRESSE [--cc ADRESSE] --betreff TEXT [--anhang PFAD …] (-z | --text DATEI)
 
-Gedacht für die Arbeit mit einer Assistenz im Chat, wie `notiz`: Einzelne Mails lassen sich gezielt in die Zwischenablage legen, Entwürfe kommen als Text aus der Zwischenablage zurück. `post` liest die mbox-Dateien von Thunderbird nur und schreibt nie in das Profil. Gefunden werden Profile unter `~/snap/thunderbird/current`, `~/.thunderbird` und im Flatpak-Pfad, ein anderes setzt die Umgebungsvariable `POST_PROFIL`. Konten erscheinen mit ihrem Namen aus `prefs.js`, Ordnernamen in modifiziertem UTF-7 wie `Entw&APw-rfe` lesbar.
+Gedacht für die Arbeit mit einer Assistenz im Chat, wie `notiz` aus vault-assistenz: Einzelne Mails lassen sich gezielt in die Zwischenablage legen, Entwürfe kommen als Text aus der Zwischenablage zurück. `post` liest die mbox-Dateien von Thunderbird nur und schreibt nie in das Profil. Gefunden werden Profile unter `~/snap/thunderbird/current`, `~/.thunderbird` und im Flatpak-Pfad, ein anderes setzt die Umgebungsvariable `POST_PROFIL`. Konten erscheinen mit ihrem Namen aus `prefs.js`, Ordnernamen in modifiziertem UTF-7 wie `Entw&APw-rfe` lesbar.
 
 Beim ersten Aufruf liest `post` alle Kopfzeilen und legt einen Index unter `~/.cache/post/index.json` an, bei rund einem Gigabyte Mails dauert das ein bis zwei Minuten. Danach liest es nur geänderte Ordner neu, bei neu angehängten Mails nur den neuen Teil. Gelöschte, aber noch nicht komprimierte Mails werden übersprungen.
 
@@ -139,4 +117,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 ## Lizenz
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `notiz`, `post`, `cr2`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `vault-statistik`, `tmux.conf`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `post`, `cr2`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `tmux.conf`: GPL-3.0-or-later, Lizenztext in `LICENSE`
