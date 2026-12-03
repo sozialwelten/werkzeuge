@@ -4,16 +4,18 @@
 alias :q='exit'
 
 # Python-Werkzeug aus seinem Umfeld starten: _py_start ORDNER SKRIPT [ARGUMENTE]
-# Passt das Umfeld (.venv, sonst venv) nicht zur Python-Version des Systems, etwa
-# nach einem Upgrade, legt die Funktion es aus ORDNER/requirements.txt neu an.
+# Läuft das Umfeld (.venv, sonst venv) nicht mehr mit dem Python, für das es gebaut
+# wurde, etwa weil ein Upgrade dieses Python ersetzt hat, legt die Funktion es mit
+# dem Python des Systems aus ORDNER/requirements.txt neu an. Umfelder, die bewusst
+# mit einer anderen, noch installierten Version gebaut sind, bleiben unangetastet.
 _py_start() {
     local d="$1" s="$2" v soll ist
     shift 2
     v="$d/.venv"; [ ! -d "$v" ] && [ -d "$d/venv" ] && v="$d/venv"
-    soll=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
-    ist=$(sed -n 's/^version[_info]* *= *\([0-9]*\.[0-9]*\).*/\1/p' "$v/pyvenv.cfg" 2>/dev/null | head -1)
-    if [ "$ist" != "$soll" ]; then
-        echo "Umfeld von $(basename "$d") passt nicht zu Python $soll (bisher ${ist:-keins}), wird neu angelegt …" >&2
+    soll=$(sed -n 's/^version[_info]* *= *\([0-9]*\.[0-9]*\).*/\1/p' "$v/pyvenv.cfg" 2>/dev/null | head -1)
+    ist=$("$v/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)
+    if [ -z "$soll" ] || [ "$ist" != "$soll" ]; then
+        echo "Umfeld von $(basename "$d") ist für Python ${soll:-?} gebaut, läuft aber mit ${ist:-keinem}, wird neu angelegt …" >&2
         python3 -m venv --clear "$v" && "$v/bin/pip" install -q --disable-pip-version-check -r "$d/requirements.txt" \
             || { echo "Neuanlage fehlgeschlagen, bitte $v prüfen" >&2; return 1; }
         echo "Umfeld neu angelegt." >&2
