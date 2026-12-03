@@ -3,12 +3,30 @@
 
 alias :q='exit'
 
+# Python-Werkzeug aus seinem Umfeld starten: _py_start ORDNER SKRIPT [ARGUMENTE]
+# Passt das Umfeld (.venv, sonst venv) nicht zur Python-Version des Systems, etwa
+# nach einem Upgrade, legt die Funktion es aus ORDNER/requirements.txt neu an.
+_py_start() {
+    local d="$1" s="$2" v soll ist
+    shift 2
+    v="$d/.venv"; [ ! -d "$v" ] && [ -d "$d/venv" ] && v="$d/venv"
+    soll=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+    ist=$(sed -n 's/^version[_info]* *= *\([0-9]*\.[0-9]*\).*/\1/p' "$v/pyvenv.cfg" 2>/dev/null | head -1)
+    if [ "$ist" != "$soll" ]; then
+        echo "Umfeld von $(basename "$d") passt nicht zu Python $soll (bisher ${ist:-keins}), wird neu angelegt …" >&2
+        python3 -m venv --clear "$v" && "$v/bin/pip" install -q --disable-pip-version-check -r "$d/requirements.txt" \
+            || { echo "Neuanlage fehlgeschlagen, bitte $v prüfen" >&2; return 1; }
+        echo "Umfeld neu angelegt." >&2
+    fi
+    "$v/bin/python" "$d/$s" "$@"
+}
+
 # Programm von der Konsole entkoppelt starten
 _fensterlos() { setsid -f "$@" >/dev/null 2>&1; }
 alias fensterlos='_fensterlos'
 
 # Termine der nächsten 7 Tage aus der Nextcloud (Repo wochenblick)
-_wochenblick() { ~/Arbeitsmappe_Lokal/Code/wochenblick/.venv/bin/python ~/Arbeitsmappe_Lokal/Code/wochenblick/wochenblick.py "$@"; }
+_wochenblick() { _py_start ~/Arbeitsmappe_Lokal/Code/wochenblick wochenblick.py "$@"; }
 alias wochenblick='_wochenblick'
 
 # Freifunk-WLAN in Berlin
