@@ -12,6 +12,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `post` | durchsucht die lokale Mailablage von Thunderbird nach Absender, Empfänger, Betreff, Inhalt und Zeitraum, zeigt Mails als Text oder legt sie in die Zwischenablage, speichert Anhänge und .eml-Dateien und öffnet fertige Entwürfe mit Text aus der Zwischenablage und Anhängen. Liest nur, braucht keine Zugangsdaten, abgeschickt wird von Hand in Thunderbird. Aufruf siehe unten | `python3` ab 3.9, Thunderbird mit offline gespeicherten Mails, für die Zwischenablage `wl-copy` und `wl-paste` (Paket `wl-clipboard`) |
 | `cr2` | wandelt alle CR2-Rohdateien im aktuellen Ordner in JPEG um, vorhandene JPEGs bleiben unangetastet | `darktable-cli` (Paket `darktable`) |
 | `pdf_reduktion` | verkleinert eine PDF durch verlustbehaftete Neukomprimierung: `pdf_reduktion eingabe.pdf [ausgabe.pdf] [dpi]`, Standard 90 dpi. Ohne Ausgabedatei geht das Ergebnis auf die Standardausgabe. Wird die Datei nicht kleiner, steht in der Ausgabe eine Kopie des Originals | `gs` (Paket `ghostscript`) |
+| `jahresuebersicht` | druckt aus einer Konferenzliste im Obsidian-Vault eine Jahresübersicht im Querformat A4: Monate als Zeilen, Tage als Spalten, Events als getönte Kästchen je Kategorie mit Farbe und Symbol, erwartete Termine gestrichelt, vom Vorjahr geschätzte gepunktet, Einreichungsfristen als Stift im Tag. Aufruf siehe unten | `python3`, `reportlab` (Paket `python3-reportlab`) |
 | `mailregeln-abgleich` | gleicht die Filterregeln von Thunderbird (`msgFilterRules.dat`) zwischen zwei Rechnern per ssh ab. Ordnet die Konten über Benutzername und Server aus der `prefs.js` zu, zeigt Unterschiede als diff und kopiert die neuere Fassung erst nach Rückfrage, nie auf einen Rechner, auf dem Thunderbird läuft. Aufruf siehe unten | `ssh` und `scp` ohne Passwortabfrage zum anderen Rechner |
 
 `notiz`, `vault-statistik` und `vault-pruefung` für die Arbeit mit einem Markdown-Vault sind nach [vault-assistenz](https://github.com/sozialwelten/vault-assistenz) umgezogen, dort mit der Arbeitsweise, für die sie gebaut sind.
@@ -63,6 +64,18 @@ Beim ersten Aufruf liest `post` alle Kopfzeilen und legt einen Index unter `~/.c
 `suche` zeigt die neuesten Treffer zuerst, jede Mail mit einer sechsstelligen ID, die `zeige`, `anhaenge` und `eml` nehmen. Ohne Filter durchsucht `suche` Von, An, Cc und Betreff, `--text` zusätzlich den Inhalt, das ist langsamer.
 
 `entwurf -z` läuft wie bei `notiz`: erst den Befehl starten, dann den Mailtext kopieren und Enter drücken. `post` prüft, ob die Anhänge existieren, zeigt Empfänger, Betreff, Anhänge und den Anfang des Textes und öffnet den Entwurf in Thunderbird. Text und Kopien der Anhänge legt es dafür in `~/snap/thunderbird/common/post-entwurf` ab, weil ein Snap-Thunderbird weder `/tmp` noch versteckte Ordner lesen kann. Kommas in Dateinamen werden dabei ersetzt, weil Thunderbird sie als Trenner liest, Apostrophe in Betreff und Adressen lehnt `post` ab. Thunderbird startet im Hintergrund ohne Ausgabe, das Terminal bleibt frei.
+
+## jahresuebersicht
+
+    jahresuebersicht [JAHR | NOTIZ] [--aus DATEI.pdf] [--anzeigen]
+
+Gebaut nach dem Vorbild der Jahresübersichten aus der Hotellerie, auf denen Messen und Großveranstaltungen eines Jahres auf einer Seite stehen. Ohne Angabe nimmt es die Notiz `Konferenzen JJJJ` mit dem höchsten Jahr im Vault, den die Umgebungsvariable `OBSIDIAN_VAULT` nennt, mit einer Jahreszahl die Notiz dieses Jahres, mit einem Pfad genau diese Datei. Das PDF landet neben der Notiz unter gleichem Namen, `--anzeigen` öffnet es danach.
+
+Jeder Abschnitt `## …` der Notiz ist eine Kategorie. Chaos, FOSS, Fediverse, Netzpolitik und Soziologie haben feste Farben und Symbole, andere Überschriften bekommen eine Ersatzfarbe ohne Symbol. Eine Zeile pro Event, etwa `- 30.–31.01.2027: FOSDEM, Brüssel, ULB Solbosch` oder `- 30.09.–02.10.2027: …` über ein Monatsende. Vor dem ersten Komma steht der Name, danach der Ort. Der Zusatz am Zeilenende sagt, wie sicher ein Termin ist: ohne Zusatz bestätigt, kräftig getönt mit durchgezogenem Rahmen, `(erwartet)` aus einem festen Rhythmus wie Ostern abgeleitet und gestrichelt, `(geschätzt)` der Vorjahrestermin auf dieselben Wochentage übertragen, blass und gepunktet, `(Info)` grau. Zeilen mit nur einem Monat wie `- August 2027: …` stehen am rechten Rand neben dem Monat. Die Zeilen im Abschnitt `## Calls for Participation` setzen einen Stift in den Tag der Frist, `## Termin unbekannt` erscheint nur in der Legende. Denselben Abschnitt mit den Calls kann `vault-fristen` aus vault-assistenz in einen Kalender spiegeln.
+
+Neben jedem Monatsnamen steht ein Symbol der Jahreszeit. Bekannte Events wie Camp, Easterhegg, GPN, Congress oder FOSDEM bekommen ein eigenes Symbol, gesucht wird im Namen, die Liste steht oben in der Datei. Kästchen, deren Name nicht zwischen ihre Tage passt, werden breiter gezeichnet. Überschneiden sich zwei, rückt eines in eine zweite Bahn, ist auch die belegt, wandert das Event an den rechten Rand. Sonn- und Feiertage sind rot, gezählt werden die gesetzlichen Feiertage in Berlin. Zeilen, deren Datum das Programm nicht lesen kann, meldet es, statt sie still auszulassen.
+
+Die Symbole stammen aus [Tabler Icons](https://github.com/tabler/tabler-icons) und sind als Pfade in die Datei eingebettet, das Programm lädt nichts nach.
 
 ## mailregeln-abgleich
 
@@ -135,4 +148,5 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 ## Lizenz
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
+- `jahresuebersicht`: GPL-3.0-or-later, die eingebetteten Symbole aus Tabler Icons von Paweł Kuna unter MIT-Lizenz (Hinweis in der Datei)
 - `bestand`, `obsidian_ordnen`, `kontoauswertung`, `post`, `cr2`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
