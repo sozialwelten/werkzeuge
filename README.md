@@ -12,6 +12,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `post` | durchsucht die lokale Mailablage von Thunderbird nach Absender, Empfänger, Betreff, Inhalt und Zeitraum, zeigt Mails als Text oder legt sie in die Zwischenablage, speichert Anhänge und .eml-Dateien und öffnet fertige Entwürfe mit Text aus der Zwischenablage und Anhängen. Liest nur, braucht keine Zugangsdaten, abgeschickt wird von Hand in Thunderbird. Aufruf siehe unten | `python3` ab 3.9, Thunderbird mit offline gespeicherten Mails, für die Zwischenablage `wl-copy` und `wl-paste` (Paket `wl-clipboard`) |
 | `cr2` | wandelt alle CR2-Rohdateien im aktuellen Ordner in JPEG um, vorhandene JPEGs bleiben unangetastet | `darktable-cli` (Paket `darktable`) |
 | `pdf_reduktion` | verkleinert eine PDF durch verlustbehaftete Neukomprimierung: `pdf_reduktion eingabe.pdf [ausgabe.pdf] [dpi]`, Standard 90 dpi. Ohne Ausgabedatei geht das Ergebnis auf die Standardausgabe. Wird die Datei nicht kleiner, steht in der Ausgabe eine Kopie des Originals | `gs` (Paket `ghostscript`) |
+| `mailregeln-abgleich` | gleicht die Filterregeln von Thunderbird (`msgFilterRules.dat`) zwischen zwei Rechnern per ssh ab. Ordnet die Konten über Benutzername und Server aus der `prefs.js` zu, zeigt Unterschiede als diff und kopiert die neuere Fassung erst nach Rückfrage, nie auf einen Rechner, auf dem Thunderbird läuft. Aufruf siehe unten | `ssh` und `scp` ohne Passwortabfrage zum anderen Rechner |
 
 `notiz`, `vault-statistik` und `vault-pruefung` für die Arbeit mit einem Markdown-Vault sind nach [vault-assistenz](https://github.com/sozialwelten/vault-assistenz) umgezogen, dort mit der Arbeitsweise, für die sie gebaut sind.
 
@@ -62,6 +63,14 @@ Beim ersten Aufruf liest `post` alle Kopfzeilen und legt einen Index unter `~/.c
 `suche` zeigt die neuesten Treffer zuerst, jede Mail mit einer sechsstelligen ID, die `zeige`, `anhaenge` und `eml` nehmen. Ohne Filter durchsucht `suche` Von, An, Cc und Betreff, `--text` zusätzlich den Inhalt, das ist langsamer.
 
 `entwurf -z` läuft wie bei `notiz`: erst den Befehl starten, dann den Mailtext kopieren und Enter drücken. `post` prüft, ob die Anhänge existieren, zeigt Empfänger, Betreff, Anhänge und den Anfang des Textes und öffnet den Entwurf in Thunderbird. Text und Kopien der Anhänge legt es dafür in `~/snap/thunderbird/common/post-entwurf` ab, weil ein Snap-Thunderbird weder `/tmp` noch versteckte Ordner lesen kann. Kommas in Dateinamen werden dabei ersetzt, weil Thunderbird sie als Trenner liest, Apostrophe in Betreff und Adressen lehnt `post` ab. Thunderbird startet im Hintergrund ohne Ausgabe, das Terminal bleibt frei.
+
+## mailregeln-abgleich
+
+Ohne Angabe gleicht es zwischen `strategy` und `medienlabor` ab, jeweils mit dem anderen Rechner. Gesucht wird auf beiden Seiten das Thunderbird-Profil mit `ImapMail` und der jüngsten `prefs.js`, in `~/.thunderbird` und in der Snap-Installation.
+
+Die Ordner unter `ImapMail` heißen nicht auf jedem Rechner gleich, Thunderbird vergibt sie in der Reihenfolge, in der die Konten angelegt wurden. Das Werkzeug ordnet deshalb über `userName` und `hostname` der eingerichteten Konten zu. Konten, die nur auf einem Rechner eingerichtet sind, werden genannt und nicht angefasst.
+
+Sind die Regeln eines Kontos verschieden, zeigt es den Unterschied und beide Änderungszeiten und schlägt die neuere Fassung als Quelle vor. Die Änderungszeit ist nur ein Hinweis, Thunderbird schreibt die Datei auch neu, wenn ein Ordner umbenannt wird. Kopiert wird nur nach Rückfrage und nicht, wenn Thunderbird auf dem Zielrechner läuft, weil es die Regeln beim Beenden aus dem Speicher zurückschreibt. Vor jedem Überschreiben liegt die bisherige Datei mit Zeitstempel unter `~/.local/state/mailregeln/` auf dem Zielrechner.
 
 ## ablage_bericht
 

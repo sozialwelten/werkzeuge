@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# mailregeln-abgleich: gleicht die Thunderbird-Filterregeln (msgFilterRules.dat)
+# zwischen diesem und einem zweiten Rechner per ssh ab.
+#
+# Aufruf: mailregeln-abgleich [RECHNER]
+#
+# Ohne RECHNER gilt das Paar strategy und medienlabor, jeweils der andere.
+# Die Konten werden über Benutzername und Server aus der prefs.js zugeordnet,
+# nicht über den Ordnernamen unter ImapMail, denn den vergibt Thunderbird auf
+# jedem Rechner selbst. Konten, die nur auf einem Rechner eingerichtet sind,
+# werden genannt und nicht angefasst.
+# Sind die Regeln eines Kontos verschieden, zeigt es den Unterschied und die
+# Änderungszeiten, schlägt die neuere Fassung als Quelle vor und kopiert erst
+# nach Rückfrage. Läuft Thunderbird auf dem Zielrechner, wird nicht kopiert,
+# weil Thunderbird die Datei beim Beenden mit den alten Regeln überschreiben
+# würde. Vor jedem Überschreiben legt es auf dem Zielrechner eine Sicherung
+# unter ~/.local/state/mailregeln/ an.
+
+set -u
+export LC_ALL=C  # gleiche Sortierung für sort und join
+
+case "${1:-}" in
+  -h|--hilfe|--help)
+    awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"
+    exit 0 ;;
+esac
+
+hier=$(hostname -s)
+if [ -n "${1:-}" ]; then
+  dort=$1
+else
+  case "$hier" in
+    strategy) dort=medienlabor ;;
+    medienlabor) dort=strategy ;;
+    *) echo "Unbekannter Rechner $hier. Aufruf: mailregeln-abgleich RECHNER" >&2; exit 2 ;;
+  esac
+fi
+
+# Aktives Thunderbird-Profil: das mit ImapMail und der jüngsten prefs.js,
+# gesucht in der normalen Installation und in der Snap-Installation.
+profil_suchen='for d in ~/.thunderbird/*/ ~/snap/thunderbird/common/.thunderbird/*/ ~/snap/thunderbird/current/.config/thunderbird/*/; do
+  [ -d "${d}ImapMail" ] && [ -f "${d}prefs.js" ] && echo "$(stat -c %Y "${d}prefs.js") ${d%/}"
+done | sort -n | tail -n 1 | cut -d" " -f2-'
+
+# Thunderbird läuft, wenn ein Programm namens thunderbird oder thunderbird-bin
+# gestartet ist, mit oder ohne Pfad davor. Das Muster passt nicht auf Befehle,
+# die nur Pfade mit /thunderbird/ enthalten, und nicht auf sich selbst.
+tb_prozesse="pgrep -af '(^|[/])thunderbird(-bin)?( |\$)'"
+
+# Liest eine prefs.js von stdin und gibt je eingerichtetem IMAP-Konto aus:
+# Ordner unter ImapMail, Tabulator, Benutzername@Server.
+konten() {
+  awk -F'"' '
+    /^user_pref\("mail\.accountmanager\.accounts"/ { n = split($4, liste, ","); for (i = 1; i <= n; i++) aktiv[liste[i]] = 1 }
+    /^user_pref\("mail\.account\.account[0-9]+\.server"/ { split($2, t, "."); server_von[t[3]] = $4 }
+    /^user_pref\("mail\.server\.server[0-9]+\.(directory-rel|userName|hostname)"/ { split($2, t, "."); wert[t[3], t[4]] = $4 }
+    END {
+      for (k in aktiv) {
+        s = server_von[k]; d = wert[s, "directory-rel"]
+        if (s == "" || d !~ /ImapMail\//) continue
+        sub(/.*ImapMail\//, "", d)
+        print d "\t" wert[s, "userName"] "@" wert[s, "hostname"]
+      }
+    }'
+}
+
+if ! ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$dort" true 2>/dev/null; then
+  echo "$dort ist per ssh nicht ohne Passwortabfrage erreichbar." >&2
+  exit 1
+fi
+
+profil_hier=$(bash -c "$profil_suchen")
+profil_dort=$(ssh -n "$dort" "$profil_suchen")
+[ -n "$profil_hier" ] || { echo "Kein Thunderbird-Profil auf $hier gefunden." >&2; exit 1; }
+[ -n "$profil_dort" ] || { echo "Kein Thunderbird-Profil auf $dort gefunden." >&2; exit 1; }
+echo "$hier: $profil_hier"
+echo "$dort: $profil_dort"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+konten < "$profil_hier/prefs.js" | sort -t$'\t' -k2 > "$tmp/konten_hier"
+ssh -n "$dort" "cat '$profil_dort/prefs.js'" | konten | sort -t$'\t' -k2 > "$tmp/konten_dort"
+
+echo
+echo "Konten und ihre Ordner:"
+join -t$'\t' -1 2 -2 2 -a 1 -a 2 -e "fehlt" -o 0,1.1,2.1 "$tmp/konten_hier" "$tmp/konten_dort" > "$tmp/paare"
+awk -F'\t' -v h="$hier" -v d="$dort" '{ printf "  %s\n    %s: %s, %s: %s\n", $1, h, $2, d, $3 }' "$tmp/paare"
+echo
+
+stempel=$(date +%Y-%m-%d_%H%M%S)
+gleich=0; kopiert=0; uebersprungen=0; einseitig=0
+
+zeit() { if [ "$1" -gt 0 ]; then date -d "@$1" '+%d.%m.%Y %H:%M'; else echo "fehlt"; fi; }
+
+while IFS=$'\t' read -r konto ordner_hier ordner_dort <&3; do
+  if [ "$ordner_hier" = "fehlt" ] || [ "$ordner_dort" = "fehlt" ]; then
+    if [ "$ordner_hier" = "fehlt" ]; then nur=$dort; else nur=$hier; fi
+    echo "nur auf $nur eingerichtet, nicht angefasst: $konto"
+    einseitig=$((einseitig + 1))
+    continue
+  fi
+
+  datei_hier="$profil_hier/ImapMail/$ordner_hier/msgFilterRules.dat"
+  datei_dort="$profil_dort/ImapMail/$ordner_dort/msgFilterRules.dat"
+  kopie="$tmp/$ordner_dort.dat"
+
+  if [ -f "$datei_hier" ]; then t_hier=$(stat -c %Y "$datei_hier"); else t_hier=0; fi
+  t_dort=$(ssh -n "$dort" "stat -c %Y '$datei_dort' 2>/dev/null || echo 0")
+  if [ "$t_dort" -gt 0 ]; then ssh -n "$dort" "cat '$datei_dort'" > "$kopie"; else : > "$kopie"; fi
+
+  if [ "$t_hier" -gt 0 ] && [ "$t_dort" -gt 0 ] && cmp -s "$datei_hier" "$kopie"; then
+    echo "gleich: $konto"
+    gleich=$((gleich + 1))
+    continue
+  fi
+  if [ "$t_hier" -eq 0 ] && [ "$t_dort" -eq 0 ]; then
+    echo "keine Regeln auf beiden Rechnern: $konto"
+    gleich=$((gleich + 1))
+    continue
+  fi
+
+  echo
+  echo "== verschieden: $konto =="
+  echo "$hier: $(zeit "$t_hier"), $dort: $(zeit "$t_dort")"
+  if [ -f "$datei_hier" ]; then quelle_hier=$datei_hier; else quelle_hier=/dev/null; fi
+  diff --label "$dort" --label "$hier" -u "$kopie" "$quelle_hier" | tail -n +3
+
+  if [ "$t_hier" -ge "$t_dort" ]; then von=$hier; nach=$dort; else von=$dort; nach=$hier; fi
+  antwort=""
+  read -r -p "Neuere Fassung auf $von. Von $von nach $nach kopieren? [j/N] " antwort </dev/tty
+  if [ "$antwort" != "j" ]; then
+    echo "übersprungen: $konto"
+    uebersprungen=$((uebersprungen + 1))
+    continue
+  fi
+
+  if [ "$nach" = "$hier" ]; then
+    if laeuft=$(eval "$tb_prozesse") && [ -n "$laeuft" ]; then
+      echo "Thunderbird läuft auf $hier, nicht kopiert. Thunderbird schließen und noch einmal aufrufen."
+      echo "$laeuft" | cut -c1-120
+      uebersprungen=$((uebersprungen + 1)); continue
+    fi
+    mkdir -p ~/.local/state/mailregeln
+    [ -f "$datei_hier" ] && cp -p "$datei_hier" ~/.local/state/mailregeln/"$ordner_hier.$stempel.dat"
+    cp "$kopie" "$datei_hier"
+    cmp -s "$kopie" "$datei_hier"; ok=$?
+  else
+    if laeuft=$(ssh -n "$dort" "$tb_prozesse") && [ -n "$laeuft" ]; then
+      echo "Thunderbird läuft auf $dort, nicht kopiert. Thunderbird dort schließen und noch einmal aufrufen."
+      echo "$laeuft" | cut -c1-120
+      uebersprungen=$((uebersprungen + 1)); continue
+    fi
+    ssh -n "$dort" "mkdir -p ~/.local/state/mailregeln && { [ ! -f '$datei_dort' ] || cp -p '$datei_dort' ~/.local/state/mailregeln/'$ordner_dort.$stempel.dat'; }"
+    scp -q "$datei_hier" "$dort:$datei_dort"
+    ssh -n "$dort" "cat '$datei_dort'" | cmp -s "$datei_hier" -; ok=$?
+  fi
+
+  if [ "$ok" -eq 0 ]; then
+    echo "kopiert von $von nach $nach: $konto"
+    kopiert=$((kopiert + 1))
+  else
+    echo "FEHLER: $konto ist nach dem Kopieren nicht gleich." >&2
+  fi
+done 3< "$tmp/paare"
+
+echo
+echo "$gleich gleich, $kopiert kopiert, $uebersprungen übersprungen, $einseitig nur auf einem Rechner."
