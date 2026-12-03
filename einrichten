@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Setzt für alle ausführbaren Werkzeuge in diesem Ordner einen Verweis in ~/bin.
 # Echte Dateien gleichen Namens in ~/bin werden nicht überschrieben.
+# Kopiert außerdem die systemd-Einheiten aus systemd/ nach ~/.config/systemd/user
+# und schaltet die Timer ein.
 cd "$(dirname "$0")" || exit 1
 mkdir -p "$HOME/bin"
 for f in *; do
@@ -15,3 +17,24 @@ for f in *; do
         echo "Übersprungen, in ~/bin liegt schon eine echte Datei: $f"
     fi
 done
+
+# systemd-Einheiten des Benutzers. Kopiert statt verlinkt, das vermeidet die
+# Eigenheiten verlinkter Einheiten. Nach Änderungen im Repo erneut ausführen.
+if [ -d systemd ] && command -v systemctl >/dev/null 2>&1; then
+    mkdir -p "$HOME/.config/systemd/user"
+    for u in systemd/*.service systemd/*.timer; do
+        [ -f "$u" ] || continue
+        ziel="$HOME/.config/systemd/user/$(basename "$u")"
+        if ! cmp -s "$u" "$ziel"; then
+            cp "$u" "$ziel"
+            echo "Eingerichtet: $u"
+        fi
+    done
+    systemctl --user daemon-reload
+    for t in systemd/*.timer; do
+        [ -f "$t" ] || continue
+        n=$(basename "$t")
+        systemctl --user is-enabled -q "$n" 2>/dev/null && continue
+        systemctl --user enable --now "$n" >/dev/null 2>&1 && echo "Timer eingeschaltet: $n"
+    done
+fi

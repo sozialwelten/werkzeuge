@@ -113,6 +113,15 @@ Die wichtigsten Tasten, jeweils nach Strg+b: `d` koppelt ab, die Sitzung läuft 
 
 Gebraucht werden `tmux` und `wl-copy` (Paket `wl-clipboard`).
 
+## systemd
+
+Im Ordner `systemd` liegen Einheiten, die als Benutzer laufen, ohne `sudo`. `einrichten` kopiert sie nach `~/.config/systemd/user` und schaltet die Timer ein.
+
+`vault-fristen.timer` startet täglich um 7:30 Uhr und zehn Minuten nach dem Anmelden `vault-fristen.service`. Der Dienst ruft `vault-fristen --schreiben` aus dem Repo `vault-assistenz` auf und spiegelt die Fristen aus „Lage“ in den Nextcloud-Kalender „Fristen“. Die zehn Minuten lassen der Nextcloud Zeit, „Lage“ abzugleichen. Mit `Persistent=true` holt systemd einen verpassten Lauf nach, wenn der Rechner um 7:30 Uhr aus war. Der Dienst darf auf mehreren Rechnern laufen, weil `vault-fristen` nur ändert, was abweicht.
+
+    systemctl --user list-timers           # alle Timer mit nächstem Lauf
+    journalctl --user -u vault-fristen     # Verlauf der Läufe
+
 ## Einrichtung
 
     git clone git@github.com:sozialwelten/werkzeuge.git
@@ -126,4 +135,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 ## Lizenz
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `post`, `cr2`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `tmux.conf`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `post`, `cr2`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`

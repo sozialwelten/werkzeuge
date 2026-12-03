@@ -1,0 +1,8 @@
+[Unit]
+Description=Fristen aus Lage in den Kalender Fristen spiegeln
+
+[Service]
+Type=oneshot
+Environment=OBSIDIAN_VAULT=%h/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Obsidian_Vault
+Environment=VAULT_PRUEFUNG_KONFIG=%h/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/vault-pruefung.toml
+ExecStart=%h/Arbeitsmappe_Lokal/Code/vault-assistenz/vault-fristen --schreiben
