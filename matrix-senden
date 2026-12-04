@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Schickt einen Text in einen Matrix-Raum, nach Ansicht und Rückfrage.
+
+  matrix-senden RAUM -z [--markdown]      Text aus der Zwischenablage
+  echo "Text" | matrix-senden RAUM        Text von der Standardeingabe
+  matrix-senden --raeume [SUCHE]          Räume mit Name und Alias auflisten
+
+RAUM ist eine Raum-ID (!…), ein Alias (#…) oder ein Teil des Raumnamens, Groß-
+und Kleinschreibung egal. Passt der Name auf mehrere Räume, bricht das Werkzeug
+ab und listet sie. Spaces werden nicht als Ziel genommen.
+
+Vor dem Senden stehen Raum und Text noch einmal da, gesendet wird erst nach „j“.
+Ohne --markdown geht der Text als reiner Text hinaus. Jede gesendete Nachricht
+kommt mit Zeit, Raum und Zeichenzahl, ohne den Text selbst, in gesendet.log.
+
+Nutzt matrix-commander-rs mit den Zugangsdaten aus ~/.local/state/matrix-commander-rs
+(credentials.json und store), abweichend über MATRIX_COMMANDER_DATEN.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+DATEN = Path(os.environ.get("MATRIX_COMMANDER_DATEN", Path.home() / ".local/state/matrix-commander-rs"))
+PROGRAMM = "matrix-commander-rs"
+FELD = re.compile(r'"(?:[^"\\]|\\.)*"|null|\[[^\]]*\]')
+
+
+def fehler(text):
+    print(f"matrix-senden: {text}", file=sys.stderr)
+    sys.exit(1)
+
+
+def aufruf(*args, eingabe=None):
+    if not shutil.which(PROGRAMM):
+        fehler(f"{PROGRAMM} fehlt, installieren mit: matrix-commander-aktualisieren")
+    return subprocess.run([PROGRAMM, "-c", str(DATEN / "credentials.json"), "-s", str(DATEN / "store"), *args],
+                          input=eingabe, capture_output=True, text=True)
+
+
+def wert(feld):
+    return None if feld == "null" else json.loads(feld) if feld.startswith('"') else feld
+
+
+def raeume():
+    """Liest die Raumliste von matrix-commander-rs: ID, Art, Alias, Name, Thema."""
+    lauf = aufruf("--joined-rooms")
+    liste = []
+    for zeile in lauf.stdout.splitlines():
+        if not zeile.startswith("Room:"):
+            continue
+        f = FELD.findall(zeile)
+        if len(f) < 6:
+            continue
+        liste.append({"id": wert(f[0]), "art": wert(f[1]), "alias": wert(f[2]) or "", "name": wert(f[4]) or "",
+                      "thema": wert(f[5]) or ""})
+    if not liste:
+        fehler("keine Räume gelesen. Ausgabe von matrix-commander-rs:\n" + (lauf.stderr or lauf.stdout)[-800:])
+    return liste
+
+
+def anzeige(r):
+    return f"{r['name'] or '(ohne Namen)'}" + (f"  {r['alias']}" if r["alias"] else "") + f"  {r['id']}"
+
+
+def finden(angabe, liste):
+    ziele = [r for r in liste if r["art"] != "m.space"]
+    if angabe.startswith(("!", "#")):
+        treffer = [r for r in liste if angabe in (r["id"], r["alias"])]
+        if treffer and treffer[0]["art"] == "m.space":
+            fehler(f"„{angabe}“ ist ein Space, kein Raum")
+        return treffer[0] if treffer else {"id": angabe, "alias": angabe if angabe.startswith("#") else "",
+                                           "name": "", "art": None}
+    klein = angabe.lower()
+    if any(r["art"] == "m.space" and klein in (r["name"].lower(), r["alias"].lower()) for r in liste):
+        fehler(f"„{angabe}“ ist ein Space, kein Raum. Die Räume darin zeigt: matrix-senden --raeume")
+    genau = [r for r in ziele if r["name"].lower() == klein]
+    if len(genau) == 1:
+        return genau[0]
+    teil = genau or [r for r in ziele if klein in r["name"].lower() or klein in r["alias"].lower()]
+    if len(teil) == 1:
+        return teil[0]
+    if not teil:
+        fehler(f"kein Raum passt zu „{angabe}“. Überblick: matrix-senden --raeume")
+    print(f"„{angabe}“ passt auf {len(teil)} Räume, bitte genauer angeben, etwa mit Alias oder ID:", file=sys.stderr)
+    for r in teil:
+        print("  " + anzeige(r), file=sys.stderr)
+    sys.exit(1)
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in ("-h", "--help", "hilfe"):
+        print(__doc__.strip())
+        return
+    if a[0] == "--raeume":
+        suche = " ".join(a[1:]).lower()
+        for r in sorted(raeume(), key=lambda r: r["name"].lower()):
+            if suche and suche not in (r["name"] + r["alias"]).lower():
+                continue
+            print(("[Space] " if r["art"] == "m.space" else "") + anzeige(r))
+        return
+
+    markdown = "--markdown" in a
+    zwischenablage = "-z" in a
+    rest = [x for x in a if x not in ("--markdown", "-z")]
+    if len(rest) != 1:
+        fehler("genau ein Raum erwartet, Hilfe mit: matrix-senden --help")
+    if zwischenablage:
+        text = subprocess.run(["wl-paste", "--no-newline"], capture_output=True, text=True).stdout
+    elif not sys.stdin.isatty():
+        text = sys.stdin.read()
+    else:
+        fehler("kein Text: mit -z aus der Zwischenablage oder über eine Pipe")
+    text = text.strip("\n")
+    if not text.strip():
+        fehler("der Text ist leer")
+
+    ziel = finden(rest[0], raeume())
+    print(f"Raum:    {anzeige(ziel)}")
+    print(f"Format:  {'Markdown' if markdown else 'reiner Text'}, {len(text)} Zeichen")
+    print("-" * 60)
+    print(text)
+    print("-" * 60)
+    try:
+        with open("/dev/tty") as tty:
+            print("Senden? [j/N] ", end="", flush=True)
+            antwort = tty.readline().strip().lower()
+    except OSError:
+        fehler("keine Rückfrage möglich, ohne Terminal wird nichts gesendet")
+    if antwort != "j":
+        print("Nicht gesendet.")
+        return
+
+    lauf = aufruf("-r", ziel["id"], "-m", "-", *(["--markdown"] if markdown else []), eingabe=text)
+    if lauf.returncode != 0:
+        fehler("Senden fehlgeschlagen:\n" + (lauf.stderr or lauf.stdout)[-800:])
+    with open(DATEN / "gesendet.log", "a", encoding="utf-8") as log:
+        log.write(f"{datetime.now():%Y-%m-%d %H:%M}\t{ziel['name'] or ziel['alias']}\t{ziel['id']}\t{len(text)} Zeichen\n")
+    print(f"Gesendet an {ziel['name'] or ziel['id']}.")
+
+
+if __name__ == "__main__":
+    main()

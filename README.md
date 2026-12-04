@@ -14,6 +14,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `pdf_reduktion` | verkleinert eine PDF durch verlustbehaftete Neukomprimierung: `pdf_reduktion eingabe.pdf [ausgabe.pdf] [dpi]`, Standard 90 dpi. Ohne Ausgabedatei geht das Ergebnis auf die Standardausgabe. Wird die Datei nicht kleiner, steht in der Ausgabe eine Kopie des Originals | `gs` (Paket `ghostscript`) |
 | `jahresuebersicht` | druckt aus einer Konferenzliste im Obsidian-Vault eine Jahresübersicht im Querformat A4: Monate als Zeilen, Tage als Spalten, Events als getönte Kästchen je Kategorie mit Farbe und Symbol, erwartete Termine gestrichelt, vom Vorjahr geschätzte gepunktet, Einreichungsfristen als Stift im Tag. Aufruf siehe unten | `python3`, `reportlab` (Paket `python3-reportlab`) |
 | `matrix-commander-aktualisieren` | installiert und aktualisiert [matrix-commander-rs](https://github.com/8go/matrix-commander-rs), einen Matrix-Client für die Kommandozeile, aus den fertigen Dateien der GitHub-Releases. Prüft die SHA-256-Summe gegen die von GitHub veröffentlichte, behält die vorige Fassung. `--pruefen` meldet nur, ob es eine neuere gibt | `python3`, x86_64 oder aarch64 |
+| `matrix-senden` | schickt Text aus der Zwischenablage oder einer Pipe in einen Matrix-Raum, gefunden über ID, Alias oder Namensteil. Zeigt Raum und Text vor dem Senden und fragt nach, `--raeume` listet die Räume. Aufruf siehe unten | `python3`, `matrix-commander-rs` (über `matrix-commander-aktualisieren`), für `-z` `wl-paste` |
 | `mailregeln-abgleich` | gleicht die Filterregeln von Thunderbird (`msgFilterRules.dat`) zwischen zwei Rechnern per ssh ab. Ordnet die Konten über Benutzername und Server aus der `prefs.js` zu, zeigt Unterschiede als diff und kopiert die neuere Fassung erst nach Rückfrage, nie auf einen Rechner, auf dem Thunderbird läuft. Aufruf siehe unten | `ssh` und `scp` ohne Passwortabfrage zum anderen Rechner |
 | `kontoabruf` | holt die Umsätze des Girokontos über die PSD2-Schnittstelle von [Enable Banking](https://enablebanking.com) und schreibt sie als CSV im Format, das `kontoauswertung` liest. Die Bank liefert keinen Saldo nach jeder Buchung, deshalb setzt es am letzten Tag der vorhandenen Exporte an, prüft die Tage, die in beiden Quellen stehen, und schreibt nur, wenn am Ende ein Saldo der Bank herauskommt. Aufruf siehe unten | `python3` ab 3.9, `openssl`, ein eigenes Konto bei Enable Banking |
 
@@ -85,6 +86,16 @@ Die Symbole stammen aus [Tabler Icons](https://github.com/tabler/tabler-icons) u
 
 matrix-commander-rs ist die Rust-Fassung von matrix-commander. Die Python-Fassung hängt über matrix-nio an libolm, das die Matrix Foundation 2024 zugunsten von vodozemac als veraltet erklärt hat, für sie gibt es dazu die Warnung [GHSA-wchh-9x6h-7f6p](https://advisories.gitlab.com/pypi/matrix-commander/GHSA-wchh-9x6h-7f6p/). Die Rust-Fassung nutzt matrix-rust-sdk und damit vodozemac. Debian liefert sie nicht als Paket, das Projekt hängt aber an jedes Release fertige Dateien für x86_64 und aarch64. Dieses Werkzeug holt die passende, vergleicht ihre SHA-256-Summe mit der Angabe, die GitHub zu jeder angehängten Datei führt, und legt sie als `~/.local/share/matrix-commander-rs/matrix-commander-rs-VERSION` ab. `~/bin/matrix-commander-rs` zeigt auf die neueste, die vorige bleibt für den Fall liegen, dass eine neue Fassung nicht funktioniert. Ohne passende Prüfsumme wird nichts installiert.
 
+## matrix-senden
+
+    matrix-senden RAUM -z [--markdown]
+    echo "Text" | matrix-senden RAUM
+    matrix-senden --raeume [SUCHE]
+
+Gedacht für Entwürfe, die anderswo entstehen, etwa in einem Chat mit einer Assistenz: Text kopieren, `matrix-senden Raumname -z` aufrufen, prüfen, mit „j“ bestätigen. Text und Befehl lassen sich auch in einem Block weitergeben, mit einem Here-Document nach `matrix-senden RAUM <<'ENDE'`. RAUM ist eine Raum-ID, ein Alias oder ein Teil des Raumnamens. Passt ein Name auf mehrere Räume, bricht das Werkzeug ab und listet sie, Spaces nimmt es nie als Ziel. Eine Raum-ID gehört in einfache Anführungszeichen, weil die Bash `!` sonst als Verweis auf frühere Befehle liest. Abgeschickt wird nur nach der Rückfrage im Terminal, ohne Terminal gar nicht. Jede gesendete Nachricht kommt mit Zeit, Raum und Zeichenzahl, ohne den Text, in `gesendet.log` neben den Zugangsdaten.
+
+Die Zugangsdaten liegen in `~/.local/state/matrix-commander-rs` (`credentials.json` und `store`), getrennt von den Programmdateien, die `matrix-commander-aktualisieren` verwaltet. Angelegt werden sie einmal mit `matrix-commander-rs -c … -s … --login password`, danach das Gerät mit `--verify emoji` aus einem anderen Client heraus bestätigen. Für alle übrigen Aufrufe setzt der Alias `matrix` aus `aliase` die beiden Pfade, etwa `matrix --joined-rooms`.
+
 ## kontoabruf
 
     kontoabruf anmelden [--anwendung APPLICATION_ID]
@@ -122,7 +133,7 @@ Kleine Shell-Aliase, die auf allen Rechnern gelten sollen. Einbinden mit einer Z
 
     [ -f ~/Arbeitsmappe_Lokal/Code/werkzeuge/aliase ] && . ~/Arbeitsmappe_Lokal/Code/werkzeuge/aliase
 
-Gebraucht werden je nach Alias `nmcli`, `cava`, `arecord`, `toot` und `play` (Paket `sox`). Die tmux-Befehle `sitzung`, `sitzungen` und `ausgabe` beschreibt der Abschnitt tmux.
+Gebraucht werden je nach Alias `nmcli`, `cava`, `arecord`, `toot` und `play` (Paket `sox`). Die tmux-Befehle `sitzung`, `sitzungen` und `ausgabe` beschreibt der Abschnitt tmux, `matrix` der Abschnitt matrix-senden.
 
 ## trialog_abende
 
@@ -170,4 +181,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
 - `jahresuebersicht`: GPL-3.0-or-later, die eingebetteten Symbole aus Tabler Icons von Paweł Kuna unter MIT-Lizenz (Hinweis in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `cr2`, `matrix-commander-aktualisieren`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`

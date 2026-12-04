@@ -59,3 +59,7 @@ _ausgabe() {
     tmux capture-pane -pJ -S -"${1:-40}" | wl-copy && echo "Letzte ${1:-40} Zeilen in der Zwischenablage"
 }
 alias ausgabe='_ausgabe'
+
+# matrix-commander-rs mit den Zugangsdaten aus ~/.local/state/matrix-commander-rs
+_matrix() { local d=~/.local/state/matrix-commander-rs; matrix-commander-rs -c "$d/credentials.json" -s "$d/store" "$@"; }
+alias matrix='_matrix'
