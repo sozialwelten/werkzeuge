@@ -13,6 +13,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `cr2` | wandelt alle CR2-Rohdateien im aktuellen Ordner in JPEG um, vorhandene JPEGs bleiben unangetastet | `darktable-cli` (Paket `darktable`) |
 | `pdf_reduktion` | verkleinert eine PDF durch verlustbehaftete Neukomprimierung: `pdf_reduktion eingabe.pdf [ausgabe.pdf] [dpi]`, Standard 90 dpi. Ohne Ausgabedatei geht das Ergebnis auf die Standardausgabe. Wird die Datei nicht kleiner, steht in der Ausgabe eine Kopie des Originals | `gs` (Paket `ghostscript`) |
 | `jahresuebersicht` | druckt aus einer Konferenzliste im Obsidian-Vault eine Jahresübersicht im Querformat A4: Monate als Zeilen, Tage als Spalten, Events als getönte Kästchen je Kategorie mit Farbe und Symbol, erwartete Termine gestrichelt, vom Vorjahr geschätzte gepunktet, Einreichungsfristen als Stift im Tag. Aufruf siehe unten | `python3`, `reportlab` (Paket `python3-reportlab`) |
+| `matrix-commander-aktualisieren` | installiert und aktualisiert [matrix-commander-rs](https://github.com/8go/matrix-commander-rs), einen Matrix-Client für die Kommandozeile, aus den fertigen Dateien der GitHub-Releases. Prüft die SHA-256-Summe gegen die von GitHub veröffentlichte, behält die vorige Fassung. `--pruefen` meldet nur, ob es eine neuere gibt | `python3`, x86_64 oder aarch64 |
 | `mailregeln-abgleich` | gleicht die Filterregeln von Thunderbird (`msgFilterRules.dat`) zwischen zwei Rechnern per ssh ab. Ordnet die Konten über Benutzername und Server aus der `prefs.js` zu, zeigt Unterschiede als diff und kopiert die neuere Fassung erst nach Rückfrage, nie auf einen Rechner, auf dem Thunderbird läuft. Aufruf siehe unten | `ssh` und `scp` ohne Passwortabfrage zum anderen Rechner |
 
 `notiz`, `vault-statistik` und `vault-pruefung` für die Arbeit mit einem Markdown-Vault sind nach [vault-assistenz](https://github.com/sozialwelten/vault-assistenz) umgezogen, dort mit der Arbeitsweise, für die sie gebaut sind.
@@ -76,6 +77,12 @@ Jeder Abschnitt `## …` der Notiz ist eine Kategorie. Chaos, FOSS, Fediverse, N
 Neben jedem Monatsnamen steht ein Symbol der Jahreszeit. Bekannte Events wie Camp, Easterhegg, GPN, Congress oder FOSDEM bekommen ein eigenes Symbol, gesucht wird im Namen, die Liste steht oben in der Datei. Kästchen, deren Name nicht zwischen ihre Tage passt, werden breiter gezeichnet. Überschneiden sich zwei, rückt eines in eine zweite Bahn, ist auch die belegt, wandert das Event an den rechten Rand. Sonn- und Feiertage sind rot, gezählt werden die gesetzlichen Feiertage in Berlin. Zeilen, deren Datum das Programm nicht lesen kann, meldet es, statt sie still auszulassen.
 
 Die Symbole stammen aus [Tabler Icons](https://github.com/tabler/tabler-icons) und sind als Pfade in die Datei eingebettet, das Programm lädt nichts nach.
+
+## matrix-commander-aktualisieren
+
+    matrix-commander-aktualisieren [--pruefen]
+
+matrix-commander-rs ist die Rust-Fassung von matrix-commander. Die Python-Fassung hängt über matrix-nio an libolm, das die Matrix Foundation 2024 zugunsten von vodozemac als veraltet erklärt hat, für sie gibt es dazu die Warnung [GHSA-wchh-9x6h-7f6p](https://advisories.gitlab.com/pypi/matrix-commander/GHSA-wchh-9x6h-7f6p/). Die Rust-Fassung nutzt matrix-rust-sdk und damit vodozemac. Debian liefert sie nicht als Paket, das Projekt hängt aber an jedes Release fertige Dateien für x86_64 und aarch64. Dieses Werkzeug holt die passende, vergleicht ihre SHA-256-Summe mit der Angabe, die GitHub zu jeder angehängten Datei führt, und legt sie als `~/.local/share/matrix-commander-rs/matrix-commander-rs-VERSION` ab. `~/bin/matrix-commander-rs` zeigt auf die neueste, die vorige bleibt für den Fall liegen, dass eine neue Fassung nicht funktioniert. Ohne passende Prüfsumme wird nichts installiert.
 
 ## mailregeln-abgleich
 
@@ -149,4 +156,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
 - `jahresuebersicht`: GPL-3.0-or-later, die eingebetteten Symbole aus Tabler Icons von Paweł Kuna unter MIT-Lizenz (Hinweis in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `post`, `cr2`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `post`, `cr2`, `matrix-commander-aktualisieren`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
