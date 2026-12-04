@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""kontoabruf: holt Kontoumsätze über die API von Enable Banking (PSD2-Kontoabruf).
+
+Aufruf:
+  kontoabruf anmelden            Zustimmung bei der Bank einholen, alle 180 Tage nötig
+  kontoabruf status              Stand der Zustimmung und verknüpfte Konten
+  kontoabruf rohdaten [--seit TT.MM.JJJJ]
+                                 Umsätze und Salden als JSON speichern, zur Prüfung
+  kontoabruf csv [--probe]       die neuesten Rohdaten als CSV im Santander-Format
+                                 in den CSV-Ordner schreiben, für kontoauswertung
+
+Die Bank liefert keinen Saldo nach jeder Buchung. „csv“ setzt deshalb am
+Schlusssaldo des letzten Tages an, den die vorhandenen CSV-Exporte enthalten,
+und rechnet von dort fort. Vorher prüft es an den Tagen, die in beiden Quellen
+stehen, ob Buchungen und Tagessalden übereinstimmen, und am Ende, ob einer der
+Salden der Bank herauskommt. Passt etwas nicht, schreibt es nichts.
+
+Einstellungen und Sitzung stehen in kontoabruf.json im Ordner der Kontoexporte
+(Standard ~/Nextcloud/Wolkenstadt/Dokumente/Finanzen/Santander, änderbar mit
+KONTOABRUF_ORDNER). Der private Schlüssel der Anwendung liegt nur lokal unter
+~/.config/kontoabruf/<application_id>.pem und gehört in kein Repo.
+Erstes Anlegen: kontoabruf anmelden --anwendung APPLICATION_ID
+"""
+import argparse, base64, csv, json, os, re, subprocess, sys, time, uuid
+from collections import Counter, defaultdict
+import urllib.error, urllib.parse, urllib.request
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+API = "https://api.enablebanking.com"
+ORDNER = Path(os.environ.get("KONTOABRUF_ORDNER", Path.home() / "Nextcloud/Wolkenstadt/Dokumente/Finanzen/Santander"))
+EINSTELLUNGEN = ORDNER / "kontoabruf.json"
+SCHLUESSEL = Path.home() / ".config/kontoabruf"
+ROH = Path.home() / ".local/state/kontoabruf"
+CSV_ORDNER = Path(os.environ.get("KONTOABRUF_CSV", ORDNER / "CSV"))
+KOPF = "Buchungsdatum;Wertstellung;Betrag(EUR);Saldo(EUR);Verwendungszweck"
+
+
+def b64(b):
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def token(app_id):
+    key = SCHLUESSEL / f"{app_id}.pem"
+    if not key.exists():
+        sys.exit(f"Schlüssel fehlt: {key}")
+    if key.stat().st_mode & 0o077:
+        sys.exit(f"{key} ist für andere lesbar, bitte chmod 600 {key}")
+    jetzt = int(time.time())
+    kopf = b64(json.dumps({"typ": "JWT", "alg": "RS256", "kid": app_id}).encode())
+    inhalt = b64(json.dumps({"iss": "enablebanking.com", "aud": "api.enablebanking.com",
+                             "iat": jetzt, "exp": jetzt + 3600}).encode())
+    signatur = subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(key)],
+                              input=f"{kopf}.{inhalt}".encode(), capture_output=True, check=True).stdout
+    return f"{kopf}.{inhalt}.{b64(signatur)}"
+
+
+def api(einst, methode, pfad, daten=None, abfrage=None):
+    url = API + pfad + ("?" + urllib.parse.urlencode(abfrage) if abfrage else "")
+    req = urllib.request.Request(url, method=methode,
+                                 data=json.dumps(daten).encode() if daten is not None else None,
+                                 headers={"Authorization": "Bearer " + token(einst["application_id"]),
+                                          "Content-Type": "application/json", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        sys.exit(f"API-Fehler {e.code} bei {methode} {pfad}: {e.read().decode(errors='replace')[:800]}")
+
+
+def laden():
+    if not EINSTELLUNGEN.exists():
+        return {}
+    return json.loads(EINSTELLUNGEN.read_text(encoding="utf-8"))
+
+
+def speichern(einst):
+    EINSTELLUNGEN.write_text(json.dumps(einst, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def iban_kurz(k):
+    iban = (k.get("account_id") or {}).get("iban") or ""
+    return f"…{iban[-4:]}" if iban else "ohne IBAN"
+
+
+def anmelden(args):
+    einst = laden()
+    if args.anwendung:
+        einst["application_id"] = args.anwendung
+    einst.setdefault("bank", {"name": "Santander", "country": "DE"})
+    einst.setdefault("redirect_url", "https://sozialwelten.de/")
+    if "application_id" not in einst:
+        sys.exit("Noch keine Anwendung eingetragen: kontoabruf anmelden --anwendung APPLICATION_ID")
+    speichern(einst)
+    banken = api(einst, "GET", "/aspsps", abfrage={"country": einst["bank"]["country"]}).get("aspsps", [])
+    bank = next((b for b in banken if b.get("name") == einst["bank"]["name"]), None)
+    if not bank:
+        sys.exit(f"Bank {einst['bank']['name']} nicht in der Liste von Enable Banking gefunden")
+    dauer = int(bank.get("maximum_consent_validity") or 90 * 86400)
+    bis = datetime.now(timezone.utc) + timedelta(seconds=dauer - 300)
+    state = str(uuid.uuid4())
+    antwort = api(einst, "POST", "/auth", {"access": {"valid_until": bis.isoformat()},
+                                           "aspsp": einst["bank"], "state": state,
+                                           "redirect_url": einst["redirect_url"], "psu_type": "personal"})
+    print(f"Zustimmung gültig bis {bis.astimezone().strftime('%d.%m.%Y')}, wenn die Bank sie erteilt.")
+    print("1. Diese Adresse im Browser öffnen und bei der Bank anmelden und bestätigen:")
+    print("   " + antwort["url"])
+    print(f"2. Danach landet der Browser auf {einst['redirect_url']} mit ?state=…&code=… in der Adresszeile.")
+    adresse = input("   Die ganze Adresse aus der Adresszeile hier einfügen: ").strip()
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(adresse).query)
+    if q.get("state", [""])[0] != state:
+        sys.exit("state passt nicht zur Anfrage, Abbruch. Bitte neu anmelden.")
+    if "code" not in q:
+        sys.exit("Kein code in der Adresse: " + (q.get("error_description") or q.get("error") or ["?"])[0])
+    sitzung = api(einst, "POST", "/sessions", {"code": q["code"][0]})
+    einst["session_id"] = sitzung["session_id"]
+    einst["gueltig_bis"] = (sitzung.get("access") or {}).get("valid_until", bis.isoformat())
+    einst["konten"] = [{"uid": k["uid"], "iban": iban_kurz(k), "name": k.get("name") or k.get("product") or ""}
+                       for k in sitzung.get("accounts", [])]
+    speichern(einst)
+    print(f"Sitzung gespeichert in {EINSTELLUNGEN}")
+    for k in einst["konten"]:
+        print(f"  Konto {k['iban']} {k['name']}")
+
+
+def status(args):
+    einst = laden()
+    if "session_id" not in einst:
+        sys.exit("Noch nicht angemeldet: kontoabruf anmelden")
+    s = api(einst, "GET", f"/sessions/{einst['session_id']}")
+    print(f"Sitzung: {s.get('status', '?')}, Zustimmung gültig bis {(s.get('access') or {}).get('valid_until', einst.get('gueltig_bis'))}")
+    for k in einst.get("konten", []):
+        print(f"  Konto {k['iban']} {k['name']}")
+
+
+def rohdaten(args):
+    einst = laden()
+    if not einst.get("konten"):
+        sys.exit("Noch nicht angemeldet: kontoabruf anmelden")
+    seit = datetime.strptime(args.seit, "%d.%m.%Y").date() if args.seit else date.today() - timedelta(days=30)
+    ROH.mkdir(parents=True, exist_ok=True)
+    os.chmod(ROH, 0o700)
+    for k in einst["konten"]:
+        umsaetze, schluessel = [], None
+        while True:
+            abfrage = {"date_from": seit.isoformat()}
+            if schluessel:
+                abfrage["continuation_key"] = schluessel
+            r = api(einst, "GET", f"/accounts/{k['uid']}/transactions", abfrage=abfrage)
+            umsaetze += r.get("transactions", [])
+            schluessel = r.get("continuation_key")
+            if not schluessel:
+                break
+        salden = api(einst, "GET", f"/accounts/{k['uid']}/balances").get("balances", [])
+        ziel = ROH / f"umsaetze_{k['iban'].strip('…')}_{date.today().isoformat()}.json"
+        ziel.write_text(json.dumps({"seit": seit.isoformat(), "salden": salden, "transactions": umsaetze},
+                                   indent=2, ensure_ascii=False), encoding="utf-8")
+        os.chmod(ziel, 0o600)
+        felder = sorted({f for u in umsaetze for f, w in u.items() if w not in (None, [], {}, "")})
+        print(f"Konto {k['iban']}: {len(umsaetze)} Umsätze seit {seit.strftime('%d.%m.%Y')}, gespeichert in {ziel}")
+        if umsaetze:
+            tage = sorted(u.get("booking_date") or u.get("value_date") or "" for u in umsaetze)
+            print(f"  Buchungstage {tage[0]} bis {tage[-1]}")
+        print(f"  Felder mit Inhalt: {', '.join(felder)}")
+        for s in salden:
+            print(f"  Saldo {s.get('balance_type')}: {(s.get('balance_amount') or {}).get('amount')} vom {s.get('reference_date') or s.get('last_change_date_time') or '?'}")
+
+
+def cent(text):
+    """„1.234,56“ oder „-80,00“ in Cent."""
+    return round(float(text.strip().replace(".", "").replace(",", ".")) * 100)
+
+
+def betrag_text(c):
+    return f"{'-' if c < 0 else ''}{abs(c) // 100},{abs(c) % 100:02d}"
+
+
+def csv_lesen(ordner):
+    """Alle Buchungen der vorhandenen Exporte: Tag -> Liste (Betrag, Saldo) in Cent.
+    Gleiche Buchungen aus überlappenden Exporten zählen einmal."""
+    tage, gesehen = defaultdict(list), Counter()
+    for f in sorted(ordner.glob("*.csv")):
+        text = f.read_text(encoding="utf-8-sig").replace("\r", "").split("\n")
+        start = next((i for i, z in enumerate(text) if z.startswith("Buchungsdatum;")), None)
+        if start is None:
+            continue
+        je = Counter()
+        for x in csv.reader(text[start + 1:], delimiter=";"):
+            try:
+                je[(datetime.strptime(x[0].strip(), "%d.%m.%Y").date(), cent(x[2]), cent(x[3]))] += 1
+            except (IndexError, ValueError):
+                continue
+        for k, n in je.items():
+            if n > gesehen[k]:
+                tage[k[0]] += [(k[1], k[2])] * (n - gesehen[k])
+                gesehen[k] = n
+    return tage
+
+
+def schlusssaldo(buchungen):
+    """Saldo nach der letzten Buchung eines Tages: der Saldo, an dem keine
+    andere Buchung des Tages ansetzt."""
+    ansaetze = Counter(s - b for b, s in buchungen)
+    for b, s in buchungen:
+        if ansaetze[s] == 0:
+            return s
+    return None
+
+
+def anfangssaldo(buchungen):
+    salden = Counter(s for b, s in buchungen)
+    for b, s in buchungen:
+        if salden[s - b] == 0:
+            return s - b
+    return None
+
+
+ARTEN = {"RCDT": "ÜBERWEISUNG VON", "ICDT": "ÜBERWEISUNG AN", "IDDT": "SEPA-LASTSCHRIFT VON",
+         "RDDT": "SEPA-LASTSCHRIFT VON", "CCRD": "SEPA-KARTENZAHLUNG", "CWDL": "BARGELDAUSZAHLUNG"}
+
+
+def zweck_text(u):
+    code = (u.get("bank_transaction_code") or {})
+    haben = u.get("credit_debit_indicator") == "CRDT"
+    partner = (u.get("debtor") if haben else u.get("creditor")) or {}
+    konto = (u.get("debtor_account") if haben else u.get("creditor_account")) or {}
+    name = re.sub(r"\s+", " ", partner.get("name") or "").strip()
+    zweck = re.sub(r"\s+", " ", " ".join(u.get("remittance_information") or [])).strip()
+    art = ARTEN.get(code.get("code")) or ("ÜBERWEISUNG VON" if haben else "ÜBERWEISUNG AN")
+    if art == "SEPA-KARTENZAHLUNG":
+        return f"SEPA-KARTENZAHLUNG 0 {name or zweck}// {zweck}".strip()
+    if art == "BARGELDAUSZAHLUNG":
+        return f"BARGELDAUSZAHLUNG {zweck}".strip()
+    iban = f" IBAN {konto['iban']}" if konto.get("iban") else ""
+    return f"{art} {name or 'unbekannt'} 32930{iban} SVWZ+{zweck}"
+
+
+def betrag_cent(u):
+    c = round(float(u["transaction_amount"]["amount"]) * 100)
+    return -abs(c) if u.get("credit_debit_indicator") == "DBIT" else abs(c)
+
+
+def nach_csv(args):
+    roh = sorted(ROH.glob("umsaetze_*.json"))
+    if not roh:
+        sys.exit("Keine Rohdaten, zuerst: kontoabruf rohdaten")
+    quelle = Path(args.datei) if args.datei else roh[-1]
+    d = json.loads(quelle.read_text(encoding="utf-8"))
+    gebucht = [u for u in d["transactions"] if u.get("status", "BOOK") == "BOOK"]
+    offen = len(d["transactions"]) - len(gebucht)
+    bank = defaultdict(list)
+    for u in gebucht:
+        bank[date.fromisoformat(u["booking_date"])].append(u)
+    vorhanden = csv_lesen(CSV_ORDNER)
+    if not vorhanden:
+        sys.exit(f"Keine CSV-Exporte in {CSV_ORDNER}, ohne sie fehlt der Ansatz für den Saldo")
+    seit = date.fromisoformat(d["seit"])
+    letzter = max(vorhanden)
+    print(f"Rohdaten {quelle.name}: {len(gebucht)} gebuchte Umsätze, {offen} vorgemerkte bleiben draußen")
+    print(f"Vorhandene CSV-Exporte reichen bis {letzter.strftime('%d.%m.%Y')}")
+    if seit > letzter:
+        sys.exit(f"Lücke: die Rohdaten beginnen am {seit.strftime('%d.%m.%Y')}, die CSV enden am "
+                 f"{letzter.strftime('%d.%m.%Y')}. Rohdaten mit --seit früher holen.")
+    # Prüfung an den gemeinsamen Tagen vor dem letzten CSV-Tag
+    fehler, geprueft = [], 0
+    stand = None
+    for tag in sorted(t for t in vorhanden if seit <= t < letzter):
+        a = sorted(b for b, s in vorhanden[tag])
+        b_ = sorted(betrag_cent(u) for u in bank.get(tag, []))
+        if a != b_:
+            fehler.append(f"{tag.strftime('%d.%m.%Y')}: Beträge weichen ab, CSV {[betrag_text(x) for x in a]}, "
+                          f"Bank {[betrag_text(x) for x in b_]}")
+            continue
+        anfang, schluss = anfangssaldo(vorhanden[tag]), schlusssaldo(vorhanden[tag])
+        if stand is not None and anfang is not None and anfang != stand:
+            fehler.append(f"{tag.strftime('%d.%m.%Y')}: Saldo setzt bei {betrag_text(anfang)} an, erwartet {betrag_text(stand)}")
+        if anfang is not None and schluss is not None and anfang + sum(b_) != schluss:
+            fehler.append(f"{tag.strftime('%d.%m.%Y')}: Tagessumme passt nicht zum Saldo der CSV")
+        stand = schluss
+        geprueft += 1
+    # Ansatz: Schlusssaldo des letzten CSV-Tages, dazu fehlende Buchungen dieses Tages
+    ansatz = schlusssaldo(vorhanden[letzter])
+    if ansatz is None:
+        fehler.append(f"{letzter.strftime('%d.%m.%Y')}: Schlusssaldo in den CSV nicht eindeutig")
+    rest_csv = Counter(b for b, s in vorhanden[letzter])
+    neu, saldo = [], ansatz
+    for tag in sorted(t for t in bank if t >= letzter):
+        for u in bank[tag]:
+            c = betrag_cent(u)
+            if tag == letzter and rest_csv[c] > 0:
+                rest_csv[c] -= 1
+                continue
+            saldo = (saldo or 0) + c
+            neu.append((tag, u, c, saldo))
+    if +rest_csv:
+        fehler.append(f"{letzter.strftime('%d.%m.%Y')}: Buchungen der CSV fehlen bei der Bank: "
+                      f"{[betrag_text(x) for x in (+rest_csv).elements()]}")
+    salden = {s.get("balance_type"): round(float(s["balance_amount"]["amount"]) * 100) for s in d.get("salden", [])}
+    treffer = [t for t, v in salden.items() if v == saldo]
+    print(f"Geprüfte gemeinsame Tage: {geprueft}")
+    print(f"Ansatz: Saldo {betrag_text(ansatz or 0)} am {letzter.strftime('%d.%m.%Y')}, {len(neu)} neue Buchungen, "
+          f"errechneter Saldo am Ende {betrag_text(saldo or 0)}")
+    print("Salden der Bank: " + ", ".join(f"{t} {betrag_text(v)}" for t, v in salden.items())
+          + (f", passt zu {', '.join(treffer)}" if treffer else ", keiner passt"))
+    if not treffer:
+        fehler.append("Der errechnete Endsaldo passt zu keinem Saldo der Bank")
+    if fehler:
+        print("Nicht geschrieben, weil:")
+        for f in fehler:
+            print("  " + f)
+        sys.exit(1)
+    if not neu:
+        print("Keine neuen Buchungen seit dem letzten Export.")
+        return
+    ziel = CSV_ORDNER / f"kontoabruf_{neu[0][0].isoformat()}_{neu[-1][0].isoformat()}.csv"
+    zeilen = [KOPF] + [";".join([t.strftime("%d.%m.%Y"),
+                                 date.fromisoformat(u.get("value_date") or u["booking_date"]).strftime("%d.%m.%Y"),
+                                 betrag_text(c), betrag_text(s), zweck_text(u).replace(";", ",")])
+                       for t, u, c, s in neu]
+    if args.probe:
+        print(f"Probe, nichts geschrieben. Ziel wäre {ziel}. Erste Zeilen:")
+        print("\n".join(zeilen[:4]))
+        return
+    if ziel.exists():
+        sys.exit(f"{ziel} gibt es schon, nichts geschrieben")
+    ziel.write_text("\n".join(zeilen) + "\n", encoding="utf-8")
+    print(f"geschrieben: {ziel} ({len(neu)} Buchungen)")
+
+
+def main():
+    p = argparse.ArgumentParser(description="Kontoumsätze über Enable Banking abrufen")
+    u = p.add_subparsers(dest="befehl", required=True)
+    a = u.add_parser("anmelden", help="Zustimmung bei der Bank einholen")
+    a.add_argument("--anwendung", help="Application ID beim ersten Mal")
+    a.set_defaults(f=anmelden)
+    u.add_parser("status", help="Stand der Zustimmung").set_defaults(f=status)
+    r = u.add_parser("rohdaten", help="Umsätze als JSON speichern")
+    r.add_argument("--seit", help="TT.MM.JJJJ, Standard vor 30 Tagen")
+    r.set_defaults(f=rohdaten)
+    c = u.add_parser("csv", help="neueste Rohdaten als CSV für kontoauswertung")
+    c.add_argument("--probe", action="store_true", help="nur prüfen und zeigen, nichts schreiben")
+    c.add_argument("--datei", help="bestimmte Rohdaten-Datei statt der neuesten")
+    c.set_defaults(f=nach_csv)
+    args = p.parse_args()
+    args.f(args)
+
+
+if __name__ == "__main__":
+    main()
