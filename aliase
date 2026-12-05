@@ -63,3 +63,8 @@ alias ausgabe='_ausgabe'
 # matrix-commander-rs mit den Zugangsdaten aus ~/.local/state/matrix-commander-rs
 _matrix() { local d=~/.local/state/matrix-commander-rs; matrix-commander-rs -c "$d/credentials.json" -s "$d/store" "$@"; }
 alias matrix='_matrix'
+
+# clear leert innerhalb von tmux auch den Verlauf des Fensters, damit Strg+b y
+# genau die Ausgabe seit dem letzten clear kopiert (siehe tmux.conf)
+_clear() { command clear; [ -n "$TMUX" ] && tmux clear-history -t "$TMUX_PANE"; return 0; }
+alias clear='_clear'
