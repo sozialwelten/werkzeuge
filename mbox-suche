@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""mbox-suche: Mailarchive im mbox-Format durchsuchen, auf Wunsch interaktiv mit fzf.
+
+Aufruf:
+  mbox-suche [-o ORDNER] [-v | -i] BEGRIFF [PRÄFIX]
+
+ORDNER enthält die Archivdateien (*.txt oder *.mbox), etwa Mailman-Monatsarchive
+wie 2024-March.txt. Ohne -o gilt die Umgebungsvariable MBOX_ARCHIV.
+BEGRIFF ist ein regulärer Ausdruck ohne Unterscheidung von Groß- und Kleinschreibung.
+Er wird in Betreff, Absender und Text gesucht. PRÄFIX grenzt die Dateien ein,
+etwa 2019 oder 2019-March.
+
+  -v   ganze Mails ausgeben statt einer Zeile je Treffer
+  -i   interaktiv: Trefferliste in fzf mit Vorschau, Enter oder Doppelklick
+       öffnet die Mail in less, q führt zurück, Esc beendet
+"""
+import email.header
+import email.utils
+import glob
+import mailbox
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+
+MONATE = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+          'August', 'September', 'October', 'November', 'December']
+MARKE_AN, MARKE_AUS = '\033[1;33m', '\033[0m'
+
+
+def dek(s):
+    if not s:
+        return ''
+    try:
+        return str(email.header.make_header(email.header.decode_header(str(s))))
+    except Exception:
+        return str(s)
+
+
+def text(m):
+    teile = [p for p in m.walk() if p.get_content_type() == 'text/plain'] if m.is_multipart() else [m]
+    out = []
+    for p in teile:
+        roh = p.get_payload(decode=True)
+        if roh is None:
+            roh = str(p.get_payload()).encode()
+        try:
+            out.append(roh.decode(p.get_content_charset() or 'utf-8'))
+        except (UnicodeDecodeError, LookupError):
+            out.append(roh.decode('latin-1', 'replace'))
+    return '\n'.join(out)
+
+
+def kopf(m, datei):
+    betreff = re.sub(r'^\[[^\]]+:\]\s*', '', ' '.join(dek(m['Subject']).split()))
+    n, a = email.utils.parseaddr(str(m['From'] or ''))
+    name = dek(n) or a
+    try:
+        datum = email.utils.parsedate_to_datetime(m['Date']).strftime('%Y-%m-%d')
+    except Exception:
+        datum = os.path.splitext(os.path.basename(datei))[0]
+    return datum, name, a, betreff
+
+
+def sortierschluessel(d):
+    stamm = os.path.splitext(os.path.basename(d))[0]
+    teile = stamm.split('-', 1)
+    if len(teile) == 2 and teile[0].isdigit() and teile[1] in MONATE:
+        return (teile[0], MONATE.index(teile[1]), stamm)
+    return (stamm, 0, stamm)
+
+
+def dateien(ordner, praefix):
+    alle = glob.glob(os.path.join(ordner, praefix + '*'))
+    return sorted((d for d in alle if os.path.isfile(d) and d.endswith(('.txt', '.mbox'))),
+                  key=sortierschluessel)
+
+
+def treffer(ordner, muster, praefix):
+    for datei in dateien(ordner, praefix):
+        box = mailbox.mbox(datei, create=False)
+        for schluessel, m in box.iteritems():
+            datum, name, adresse, betreff = kopf(m, datei)
+            inhalt = text(m)
+            if muster.search(betreff) or muster.search(name + ' ' + adresse) or muster.search(inhalt):
+                yield datei, schluessel, datum, name, betreff, inhalt
+
+
+def markieren(zeile, muster):
+    if not muster or not sys.stdout.isatty() and not os.environ.get('MBOX_SUCHE_FARBE'):
+        return zeile
+    return muster.sub(lambda t: MARKE_AN + t.group(0) + MARKE_AUS, zeile)
+
+
+def zeige(datei, schluessel, muster):
+    m = mailbox.mbox(datei, create=False).get_message(int(schluessel))
+    datum, name, adresse, betreff = kopf(m, datei)
+    print(f'Datum:   {datum}')
+    print(f'Von:     {name} <{adresse}>' if adresse and adresse != name else f'Von:     {name}')
+    print(f'Betreff: {markieren(betreff, muster)}')
+    print(f'Datei:   {os.path.basename(datei)}')
+    print('-' * 72)
+    for zeile in text(m).strip().splitlines():
+        print(markieren(zeile, muster))
+
+
+def interaktiv(ordner, muster, quelle, praefix):
+    if not shutil.which('fzf'):
+        sys.exit('fzf ist nicht installiert: sudo apt install fzf')
+    zeilen = [f'{d}\t{k}\t{datum} | {name} | {betreff}'
+              for d, k, datum, name, betreff, _ in treffer(ordner, muster, praefix)]
+    if not zeilen:
+        print('0 Treffer')
+        return
+    selbst = shlex.quote(os.path.realpath(__file__))
+    zeigen = f'{selbst} --zeige {{1}} {{2}}'
+    umgebung = dict(os.environ, MBOX_SUCHE_MUSTER=quelle, MBOX_SUCHE_FARBE='1')
+    befehl = [
+        'fzf', '--delimiter=\t', '--with-nth=3', '--no-sort', '--layout=reverse',
+        '--ansi', '--info=inline',
+        f'--header={len(zeilen)} Treffer | Enter: lesen, q: zurück, Esc: Ende',
+        f'--preview={zeigen}', '--preview-window=right,60%,wrap',
+        f'--bind=enter:execute({zeigen} | less -R)',
+        f'--bind=double-click:execute({zeigen} | less -R)',
+    ]
+    subprocess.run(befehl, input='\n'.join(zeilen), text=True, env=umgebung)
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] == ['--zeige']:
+        quelle = os.environ.get('MBOX_SUCHE_MUSTER')
+        zeige(args[1], args[2], re.compile(quelle, re.I) if quelle else None)
+        return
+    ordner = os.environ.get('MBOX_ARCHIV', '')
+    voll = inter = False
+    while args and args[0].startswith('-'):
+        schalter = args.pop(0)
+        if schalter == '-o' and args:
+            ordner = args.pop(0)
+        elif schalter == '-v':
+            voll = True
+        elif schalter == '-i':
+            inter = True
+        elif schalter in ('-h', '--help'):
+            print(__doc__.strip())
+            return
+        else:
+            sys.exit(f'Unbekannte Option: {schalter}')
+    if not args:
+        sys.exit('Aufruf: mbox-suche [-o ORDNER] [-v | -i] BEGRIFF [PRÄFIX]')
+    ordner = os.path.expanduser(ordner)
+    if not os.path.isdir(ordner):
+        sys.exit(f'Kein Archivordner: {ordner or "(MBOX_ARCHIV nicht gesetzt)"}')
+    quelle, praefix = args[0], (args[1] if len(args) > 1 else '')
+    muster = re.compile(quelle, re.I)
+    if inter:
+        interaktiv(ordner, muster, quelle, praefix)
+        return
+    anzahl = 0
+    try:
+        for datei, _, datum, name, betreff, inhalt in treffer(ordner, muster, praefix):
+            anzahl += 1
+            print(f'{datum} | {name} | {betreff}')
+            if voll:
+                print(inhalt.strip())
+                print('-' * 72)
+            else:
+                for zeile in inhalt.splitlines():
+                    if muster.search(zeile) and not zeile.lstrip().startswith('>'):
+                        print('    ' + zeile.strip()[:160])
+                        break
+        print(f'\n{anzahl} Treffer')
+    except BrokenPipeError:
+        sys.stderr.close()
+
+
+if __name__ == '__main__':
+    main()

@@ -17,6 +17,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `matrix-senden` | schickt Text aus der Zwischenablage oder einer Pipe in einen Matrix-Raum, gefunden über ID, Alias oder Namensteil, Direktchats über `@person`. Zeigt Raum und Text vor dem Senden und fragt nach, `--raeume` listet die Räume. Aufruf siehe unten | `python3`, `matrix-commander-rs` (über `matrix-commander-aktualisieren`), für `-z` `wl-paste` |
 | `mailregeln-abgleich` | gleicht die Filterregeln von Thunderbird (`msgFilterRules.dat`) zwischen zwei Rechnern per ssh ab. Ordnet die Konten über Benutzername und Server aus der `prefs.js` zu, zeigt Unterschiede als diff und kopiert die neuere Fassung erst nach Rückfrage, nie auf einen Rechner, auf dem Thunderbird läuft. Aufruf siehe unten | `ssh` und `scp` ohne Passwortabfrage zum anderen Rechner |
 | `kontoabruf` | holt die Umsätze des Girokontos über die PSD2-Schnittstelle von [Enable Banking](https://enablebanking.com) und schreibt sie als CSV im Format, das `kontoauswertung` liest. Die Bank liefert keinen Saldo nach jeder Buchung, deshalb setzt es am letzten Tag der vorhandenen Exporte an, prüft die Tage, die in beiden Quellen stehen, und schreibt nur, wenn am Ende ein Saldo der Bank herauskommt. Aufruf siehe unten | `python3` ab 3.9, `openssl`, ein eigenes Konto bei Enable Banking |
+| `mbox-suche` | durchsucht Mailarchive im mbox-Format, etwa die Monatsarchive einer Mailman-Liste, mit einem regulären Ausdruck in Betreff, Absender und Text. Gibt je Treffer eine Zeile, ganze Mails oder eine interaktive Liste mit Vorschau aus. Aufruf siehe unten | `python3`, für `-i` `fzf` und `less` |
 
 `notiz`, `vault-statistik` und `vault-pruefung` für die Arbeit mit einem Markdown-Vault sind nach [vault-assistenz](https://github.com/sozialwelten/vault-assistenz) umgezogen, dort mit der Arbeitsweise, für die sie gebaut sind.
 
@@ -127,6 +128,21 @@ Schreibt eine Obsidian-Notiz mit der obersten Ebene der angegebenen Ordner: je E
 `--eingehaengt` markiert Ordner, die ein eingehängtes Laufwerk sein müssen. Fehlt das Laufwerk, steht oben eine Warnung, und der alte Stand bleibt für den Vergleich erhalten, statt dass alles als verschwunden gilt. `lost+found` wird ausgelassen, die Größen ermittelt `du`. Die Notiz wird bei jedem Lauf ganz ersetzt. `--probe` gibt den Bericht nur aus.
 
 Entstanden, nachdem auf einem Rechner Ordner gelöscht wurden, die eine Notiz danach noch als vorhanden beschrieb. Eine Notiz sagt, wozu die Ordner da sind, der Bericht zeigt, was tatsächlich da ist.
+
+## mbox-suche
+
+Durchsucht Mailarchive im mbox-Format, etwa die Monatsdateien, die Mailman für private Listen zum Herunterladen anbietet (`2024-March.txt`). Den Ordner gibt `-o` an oder die Umgebungsvariable `MBOX_ARCHIV`. Der Suchbegriff ist ein regulärer Ausdruck ohne Unterscheidung von Groß- und Kleinschreibung und wird in Betreff, Absender und Text gesucht. Ein zweites Argument grenzt die Dateien über den Anfang ihres Namens ein, etwa `2019` oder `2019-March`.
+
+```
+mbox-suche -o ~/archiv kinder          # je Treffer Datum | Name | Betreff und die erste passende Zeile ohne Zitate
+mbox-suche -o ~/archiv kinder 2015     # nur Dateien, deren Name mit 2015 beginnt
+mbox-suche -o ~/archiv -v kinder       # ganze Mails
+mbox-suche -o ~/archiv -i kinder       # Trefferliste in fzf mit Vorschau
+```
+
+Im interaktiven Modus öffnet Enter oder ein Doppelklick die Mail in `less`, `q` führt zurück zur Liste, Esc beendet. Tippen in der Liste filtert die Treffer weiter. Die Fundstellen sind in Vorschau und `less` markiert. Sollen zwei Begriffe irgendwo in derselben Mail stehen, hilft `(?s)` am Anfang des Ausdrucks: `'(?s)kinder.*antrag|antrag.*kinder'`.
+
+Mailman liefert die gepackten Monatsarchive (`.txt.gz`) je nach Server schon entpackt aus. Dann genügt es, sie als `.txt` zu speichern.
 
 ## aliase
 
