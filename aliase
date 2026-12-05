@@ -68,3 +68,12 @@ alias matrix='_matrix'
 # genau die Ausgabe seit dem letzten clear kopiert (siehe tmux.conf)
 _clear() { command clear; [ -n "$TMUX" ] && tmux clear-history -t "$TMUX_PANE"; return 0; }
 alias clear='_clear'
+
+# Offene Pull Requests und Issues auf GitHub und ungelesene Benachrichtigungen
+_github_beitraege() {
+  echo "== Offene Pull Requests =="; gh search prs --author=@me --state=open --sort=updated
+  echo "== Offene Issues =="; gh search issues --author=@me --state=open --sort=updated
+  echo "== Ungelesene Benachrichtigungen =="; gh api notifications --jq '.[] | .updated_at[:16] + "  " + .repository.full_name + "  " + .subject.type + "  " + .subject.title'
+  echo "Einzelner PR: gh pr view NUMMER -R BESITZER/REPO --comments, Tests: gh pr checks NUMMER -R BESITZER/REPO"
+}
+alias github-beitraege='_github_beitraege'
