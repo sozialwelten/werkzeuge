@@ -36,6 +36,10 @@ from pathlib import Path
 DATEN = Path(os.environ.get("MATRIX_COMMANDER_DATEN", Path.home() / ".local/state/matrix-commander-rs"))
 PROGRAMM = "matrix-commander-rs"
 FELD = re.compile(r'"(?:[^"\\]|\\.)*"|null|\[[^\]]*\]')
+# Räume ab Raumversion 12 haben IDs ohne Serverteil (! und 43 Zeichen). matrix-commander-rs
+# 0.13.0 hängt an solche IDs den eigenen Homeserver an und findet sie dann nicht mehr.
+# Behoben im Hauptzweig des Projekts, aber noch in keinem Release.
+OHNE_SERVER = re.compile(r"^![A-Za-z0-9_-]{43}$")
 
 
 def fehler(text):
@@ -80,7 +84,7 @@ def direktchats(liste):
     ich = next((z.strip() for z in aufruf("--whoami").stdout.splitlines() if z.strip().startswith("@")), "")
     if not ich:
         fehler("eigene Matrix-ID nicht ermittelt (matrix --whoami)")
-    ohne_namen = [r["id"] for r in liste if not r["name"] and r["art"] != "m.space"]
+    ohne_namen = [r["id"] for r in liste if not r["name"] and r["art"] != "m.space" and not OHNE_SERVER.match(r["id"])]
     if not ohne_namen:
         return []
     lauf = aufruf("--joined-members", *ohne_namen)
@@ -112,11 +116,24 @@ def direkt_finden(angabe, liste):
     if len(treffer) == 1:
         return treffer[0]
     if not treffer:
+        hinweis_unerreichbar(liste)
         fehler(f"kein Direktchat mit „{angabe}“ gefunden. Überblick: matrix-senden --direkt")
     print(f"„{angabe}“ passt auf {len(treffer)} Direktchats, bitte die volle Matrix-ID angeben:", file=sys.stderr)
     for c in treffer:
         print("  " + anzeige(c), file=sys.stderr)
     sys.exit(1)
+
+
+def unerreichbar(liste):
+    return [r for r in liste if OHNE_SERVER.match(r["id"])]
+
+
+def hinweis_unerreichbar(liste):
+    n = len(unerreichbar(liste))
+    if n:
+        print(f"Hinweis: {n} Räume haben eine Raum-ID ohne Serverteil (Raumversion 12). matrix-commander-rs "
+              "kann sie in der installierten Fassung nicht ansprechen, sie fehlen hier. Neue Fassung prüfen: "
+              "matrix-commander-aktualisieren --pruefen", file=sys.stderr)
 
 
 def anzeige(r):
@@ -143,6 +160,7 @@ def finden(angabe, liste):
     if len(teil) == 1:
         return teil[0]
     if not teil:
+        hinweis_unerreichbar(liste)
         fehler(f"kein Raum passt zu „{angabe}“. Überblick: matrix-senden --raeume")
     print(f"„{angabe}“ passt auf {len(teil)} Räume, bitte genauer angeben, etwa mit Alias oder ID:", file=sys.stderr)
     for r in teil:
@@ -157,7 +175,9 @@ def main():
         return
     if a[0] == "--direkt":
         suche = " ".join(a[1:]).lower()
-        for c in sorted(direktchats(raeume()), key=lambda c: c["person"].lower()):
+        liste = raeume()
+        hinweis_unerreichbar(liste)
+        for c in sorted(direktchats(liste), key=lambda c: c["person"].lower()):
             if suche and suche not in (c["person"] + " " + c["anzeigename"]).lower():
                 continue
             print(anzeige(c))
@@ -167,7 +187,9 @@ def main():
         for r in sorted(raeume(), key=lambda r: r["name"].lower()):
             if suche and suche not in (r["name"] + r["alias"]).lower():
                 continue
-            print(("[Space] " if r["art"] == "m.space" else "") + anzeige(r))
+            marke = "[Space] " if r["art"] == "m.space" else ""
+            marke += "[nicht erreichbar] " if OHNE_SERVER.match(r["id"]) else ""
+            print(marke + anzeige(r))
         return
 
     markdown = "--markdown" in a
@@ -185,7 +207,15 @@ def main():
     if not text.strip():
         fehler("der Text ist leer")
 
-    ziel = direkt_finden(rest[0], raeume()) if rest[0].startswith("@") else finden(rest[0], raeume())
+    liste = raeume()
+    if rest[0].startswith("@"):
+        ziel = direkt_finden(rest[0], liste)
+    else:
+        ziel = finden(rest[0], liste)
+    if OHNE_SERVER.match(ziel["id"]):
+        fehler(f"{anzeige(ziel)} hat eine Raum-ID ohne Serverteil (Raumversion 12). Die installierte Fassung von "
+               "matrix-commander-rs kann diesen Raum nicht ansprechen. Neue Fassung prüfen: "
+               "matrix-commander-aktualisieren --pruefen")
     print(f"Raum:    {anzeige(ziel)}")
     print(f"Format:  {'Markdown' if markdown else 'reiner Text'}, {len(text)} Zeichen")
     print("-" * 60)
