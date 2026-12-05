@@ -169,6 +169,7 @@ mbox-suche -o ~/archiv kinder          # je Treffer Datum | Name | Betreff und d
 mbox-suche -o ~/archiv kinder 2015     # nur Dateien, deren Name mit 2015 beginnt
 mbox-suche -o ~/archiv -v kinder       # ganze Mails
 mbox-suche -o ~/archiv -i kinder       # Trefferliste in fzf mit Vorschau
+mbox-suche -o ~/archiv -r -i kinder    # dieselbe Liste, neueste zuerst (-r gilt auch ohne -i)
 ```
 
 Im interaktiven Modus öffnet Enter oder ein Doppelklick die Mail in `less`, `q` führt zurück zur Liste, Esc beendet. Tippen in der Liste filtert die Treffer weiter. Die Fundstellen sind in Vorschau und `less` markiert. Sollen zwei Begriffe irgendwo in derselben Mail stehen, hilft `(?s)` am Anfang des Ausdrucks: `'(?s)kinder.*antrag|antrag.*kinder'`.

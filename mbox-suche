@@ -2,7 +2,7 @@
 """mbox-suche: Mailarchive im mbox-Format durchsuchen, auf Wunsch interaktiv mit fzf.
 
 Aufruf:
-  mbox-suche [-o ORDNER] [-v | -i] BEGRIFF [PRÄFIX]
+  mbox-suche [-o ORDNER] [-r] [-v | -i] BEGRIFF [PRÄFIX]
 
 ORDNER enthält die Archivdateien (*.txt oder *.mbox), etwa Mailman-Monatsarchive
 wie 2024-March.txt. Ohne -o gilt die Umgebungsvariable MBOX_ARCHIV.
@@ -10,6 +10,7 @@ BEGRIFF ist ein regulärer Ausdruck ohne Unterscheidung von Groß- und Kleinschr
 Er wird in Betreff, Absender und Text gesucht. PRÄFIX grenzt die Dateien ein,
 etwa 2019 oder 2019-March.
 
+  -r   neueste zuerst statt chronologisch
   -v   ganze Mails ausgeben statt einer Zeile je Treffer
   -i   interaktiv: Trefferliste in fzf mit Vorschau, Enter oder Doppelklick
        öffnet die Mail in less, q führt zurück, Esc beendet
@@ -106,11 +107,19 @@ def zeige(datei, schluessel, muster):
         print(markieren(zeile, muster))
 
 
-def interaktiv(ordner, muster, quelle, praefix):
+def sortiert(ordner, muster, praefix, neu_zuerst):
+    if not neu_zuerst:
+        return treffer(ordner, muster, praefix)
+    liste = list(treffer(ordner, muster, praefix))
+    liste.reverse()
+    return liste
+
+
+def interaktiv(ordner, muster, quelle, praefix, neu_zuerst):
     if not shutil.which('fzf'):
         sys.exit('fzf ist nicht installiert: sudo apt install fzf')
     zeilen = [f'{d}\t{k}\t{datum} | {name} | {betreff}'
-              for d, k, datum, name, betreff, _ in treffer(ordner, muster, praefix)]
+              for d, k, datum, name, betreff, _ in sortiert(ordner, muster, praefix, neu_zuerst)]
     if not zeilen:
         print('0 Treffer')
         return
@@ -135,7 +144,7 @@ def main():
         zeige(args[1], args[2], re.compile(quelle, re.I) if quelle else None)
         return
     ordner = os.environ.get('MBOX_ARCHIV', '')
-    voll = inter = False
+    voll = inter = neu_zuerst = False
     while args and args[0].startswith('-'):
         schalter = args.pop(0)
         if schalter == '-o' and args:
@@ -144,24 +153,26 @@ def main():
             voll = True
         elif schalter == '-i':
             inter = True
+        elif schalter == '-r':
+            neu_zuerst = True
         elif schalter in ('-h', '--help'):
             print(__doc__.strip())
             return
         else:
             sys.exit(f'Unbekannte Option: {schalter}')
     if not args:
-        sys.exit('Aufruf: mbox-suche [-o ORDNER] [-v | -i] BEGRIFF [PRÄFIX]')
+        sys.exit('Aufruf: mbox-suche [-o ORDNER] [-r] [-v | -i] BEGRIFF [PRÄFIX]')
     ordner = os.path.expanduser(ordner)
     if not os.path.isdir(ordner):
         sys.exit(f'Kein Archivordner: {ordner or "(MBOX_ARCHIV nicht gesetzt)"}')
     quelle, praefix = args[0], (args[1] if len(args) > 1 else '')
     muster = re.compile(quelle, re.I)
     if inter:
-        interaktiv(ordner, muster, quelle, praefix)
+        interaktiv(ordner, muster, quelle, praefix, neu_zuerst)
         return
     anzahl = 0
     try:
-        for datei, _, datum, name, betreff, inhalt in treffer(ordner, muster, praefix):
+        for datei, _, datum, name, betreff, inhalt in sortiert(ordner, muster, praefix, neu_zuerst):
             anzahl += 1
             print(f'{datum} | {name} | {betreff}')
             if voll:
