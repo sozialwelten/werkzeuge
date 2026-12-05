@@ -5,10 +5,16 @@
   matrix-senden RAUM -z [--markdown]      Text aus der Zwischenablage
   echo "Text" | matrix-senden RAUM        Text von der Standardeingabe
   matrix-senden --raeume [SUCHE]          Räume mit Name und Alias auflisten
+  matrix-senden --direkt [SUCHE]          Direktchats mit der anderen Person
 
 RAUM ist eine Raum-ID (!…), ein Alias (#…) oder ein Teil des Raumnamens, Groß-
 und Kleinschreibung egal. Passt der Name auf mehrere Räume, bricht das Werkzeug
 ab und listet sie. Spaces werden nicht als Ziel genommen.
+
+Beginnt RAUM mit @, sucht das Werkzeug den Direktchat mit dieser Person: einen
+Raum ohne eigenen Namen, in dem außer Michael genau diese eine Person ist.
+@ybaumy reicht, wenn es eindeutig ist, sonst die volle Matrix-ID. Einen neuen
+Direktchat legt es nicht an.
 
 Vor dem Senden stehen Raum und Text noch einmal da, gesendet wird erst nach „j“.
 Ohne --markdown geht der Text als reiner Text hinaus. Jede gesendete Nachricht
@@ -40,8 +46,12 @@ def fehler(text):
 def aufruf(*args, eingabe=None):
     if not shutil.which(PROGRAMM):
         fehler(f"{PROGRAMM} fehlt, installieren mit: matrix-commander-aktualisieren")
-    return subprocess.run([PROGRAMM, "-c", str(DATEN / "credentials.json"), "-s", str(DATEN / "store"), *args],
-                          input=eingabe, capture_output=True, text=True)
+    befehl = [PROGRAMM, "-c", str(DATEN / "credentials.json"), "-s", str(DATEN / "store"), *args]
+    if eingabe is None:
+        # Ohne eigene Eingabe bekommt das Programm /dev/null, sonst liest es die
+        # Standardeingabe des Aufrufers mit, etwa in Schleifen über eine Pipe.
+        return subprocess.run(befehl, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    return subprocess.run(befehl, input=eingabe, capture_output=True, text=True)
 
 
 def wert(feld):
@@ -65,7 +75,53 @@ def raeume():
     return liste
 
 
+def direktchats(liste):
+    """Räume ohne Namen mit genau zwei Mitgliedern, mit der jeweils anderen Person."""
+    ich = next((z.strip() for z in aufruf("--whoami").stdout.splitlines() if z.strip().startswith("@")), "")
+    if not ich:
+        fehler("eigene Matrix-ID nicht ermittelt (matrix --whoami)")
+    ohne_namen = [r["id"] for r in liste if not r["name"] and r["art"] != "m.space"]
+    if not ohne_namen:
+        return []
+    lauf = aufruf("--joined-members", *ohne_namen)
+    mitglieder = {}
+    for zeile in lauf.stdout.splitlines():
+        if not zeile.startswith("Room:") or "Member:" not in zeile:
+            continue
+        f = FELD.findall(zeile)
+        if len(f) < 3 or not f[-1].startswith('"'):
+            continue
+        if wert(f[-1]) != "join":
+            continue
+        mitglieder.setdefault(wert(f[0]), []).append((wert(f[1]), wert(f[2]) or ""))
+    chats = []
+    for raum, leute in mitglieder.items():
+        andere = [m for m in leute if m[0] != ich]
+        if len(leute) == 2 and len(andere) == 1:
+            chats.append({"id": raum, "alias": "", "name": "", "art": "direkt",
+                          "person": andere[0][0], "anzeigename": andere[0][1]})
+    return chats
+
+
+def direkt_finden(angabe, liste):
+    klein = angabe.lower()
+    chats = direktchats(liste)
+    genau = [c for c in chats if c["person"].lower() == klein]
+    treffer = genau or [c for c in chats if c["person"].lower().startswith(klein)
+                        or klein.lstrip("@") in c["anzeigename"].lower()]
+    if len(treffer) == 1:
+        return treffer[0]
+    if not treffer:
+        fehler(f"kein Direktchat mit „{angabe}“ gefunden. Überblick: matrix-senden --direkt")
+    print(f"„{angabe}“ passt auf {len(treffer)} Direktchats, bitte die volle Matrix-ID angeben:", file=sys.stderr)
+    for c in treffer:
+        print("  " + anzeige(c), file=sys.stderr)
+    sys.exit(1)
+
+
 def anzeige(r):
+    if r.get("art") == "direkt":
+        return f"Direktchat mit {r['anzeigename'] or r['person']} ({r['person']})  {r['id']}"
     return f"{r['name'] or '(ohne Namen)'}" + (f"  {r['alias']}" if r["alias"] else "") + f"  {r['id']}"
 
 
@@ -99,6 +155,13 @@ def main():
     if not a or a[0] in ("-h", "--help", "hilfe"):
         print(__doc__.strip())
         return
+    if a[0] == "--direkt":
+        suche = " ".join(a[1:]).lower()
+        for c in sorted(direktchats(raeume()), key=lambda c: c["person"].lower()):
+            if suche and suche not in (c["person"] + " " + c["anzeigename"]).lower():
+                continue
+            print(anzeige(c))
+        return
     if a[0] == "--raeume":
         suche = " ".join(a[1:]).lower()
         for r in sorted(raeume(), key=lambda r: r["name"].lower()):
@@ -122,7 +185,7 @@ def main():
     if not text.strip():
         fehler("der Text ist leer")
 
-    ziel = finden(rest[0], raeume())
+    ziel = direkt_finden(rest[0], raeume()) if rest[0].startswith("@") else finden(rest[0], raeume())
     print(f"Raum:    {anzeige(ziel)}")
     print(f"Format:  {'Markdown' if markdown else 'reiner Text'}, {len(text)} Zeichen")
     print("-" * 60)
@@ -142,8 +205,9 @@ def main():
     if lauf.returncode != 0:
         fehler("Senden fehlgeschlagen:\n" + (lauf.stderr or lauf.stdout)[-800:])
     with open(DATEN / "gesendet.log", "a", encoding="utf-8") as log:
-        log.write(f"{datetime.now():%Y-%m-%d %H:%M}\t{ziel['name'] or ziel['alias']}\t{ziel['id']}\t{len(text)} Zeichen\n")
-    print(f"Gesendet an {ziel['name'] or ziel['id']}.")
+        wer = ziel.get("person") or ziel["name"] or ziel["alias"]
+        log.write(f"{datetime.now():%Y-%m-%d %H:%M}\t{wer}\t{ziel['id']}\t{len(text)} Zeichen\n")
+    print(f"Gesendet an {ziel.get('anzeigename') or ziel['name'] or ziel['id']}.")
 
 
 if __name__ == "__main__":
