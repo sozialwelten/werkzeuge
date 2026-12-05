@@ -1,0 +1,497 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""repos-abgleich: bringt die Git-Repos auf zwei Rechnern und bei origin auf denselben Stand.
+
+Aufruf: repos-abgleich [--nur-zeigen] [--ja] [--liste DATEI]
+
+Welche Repos auf welchen Rechner gehören, steht in einer Liste, Standard
+~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/repos-abgleich.toml,
+änderbar mit REPOS_ABGLEICH_LISTE. Das Werkzeug läuft auf einem der beiden
+Rechner, fragt den anderen mit einem ssh-Aufruf nach seinem Stand, holt origin
+und den Zweig des anderen Rechners und sucht je Repo den Commit, der alle
+anderen enthält. Dorthin wird jede Seite vorgespult, nur mit --ff-only.
+
+Nicht angefasst werden Repos mit nicht committeten Änderungen auf der Seite,
+die zurückliegt, auseinandergelaufene Stände, verschiedene ausgecheckte Zweige
+und Repos ohne ausgecheckten Zweig. Sie stehen unter „Bleibt liegen“.
+Fehlt ein Repo auf einem Rechner, auf den es laut Liste gehört, wird es vom
+anderen Rechner übertragen, origin zeigt danach auf dasselbe Ziel wie dort.
+
+Erst kommt die Übersicht, ausgeführt wird nach Rückfrage.
+  --nur-zeigen   nur die Übersicht, nichts ändern
+  --ja           ohne Rückfrage ausführen
+"""
+
+import argparse
+import os
+import shlex
+import socket
+import subprocess
+import sys
+import tomllib
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+LISTE = "~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/repos-abgleich.toml"
+HOME = Path.home()
+
+# Fragt auf einem Rechner den Stand der Repos ab. Läuft lokal und über ssh,
+# damit beide Seiten auf dieselbe Weise gelesen werden.
+STATUS_SKRIPT = r'''
+set -u
+cd ~ || exit 1
+basis=$1; shift
+g() { git -C "$pfad" "$@" 2>/dev/null; }
+while [ $# -ge 2 ]; do
+  name=$1; pfad=$2; shift 2
+  if [ ! -e "$pfad/.git" ]; then
+    if [ -e "$pfad" ]; then z=kein-git; else z=fehlt; fi
+    printf 'REPO\t%s\t%s\n' "$name" "$z"; continue
+  fi
+  zweig=$(g symbolic-ref --short -q HEAD)
+  kopf=$(g rev-parse -q --verify HEAD)
+  geaendert=$(g status --porcelain --untracked-files=no | wc -l)
+  herkunft=$(g remote get-url origin)
+  hkopf=""
+  [ -n "$zweig" ] && hkopf=$(g rev-parse -q --verify "refs/remotes/origin/$zweig")
+  printf 'REPO\t%s\tda\t%s\t%s\t%s\t%s\t%s\n' "$name" "$zweig" "$kopf" $geaendert "$herkunft" "$hkopf"
+done
+for d in "$basis"/*/; do
+  [ -e "$d.git" ] && printf 'ORDNER\t%s\n' "$(basename "$d")"
+done
+exit 0
+'''
+
+
+class Stand:
+    """Stand eines Repos auf einem Rechner."""
+
+    def __init__(self, felder):
+        self.zustand = felder[0]          # da, fehlt, kein-git
+        self.zweig = self.kopf = self.herkunft = self.herkunft_kopf = ""
+        self.geaendert = 0
+        if self.zustand == "da":
+            self.zweig, self.kopf, geaendert, self.herkunft, self.herkunft_kopf = felder[1:6]
+            self.geaendert = int(geaendert or 0)
+
+    @property
+    def da(self):
+        return self.zustand == "da"
+
+
+def lese_status(ausgabe):
+    repos, ordner = {}, set()
+    for zeile in ausgabe.splitlines():
+        teile = zeile.split("\t")
+        if teile[0] == "REPO":
+            repos[teile[1]] = Stand(teile[2:])
+        elif teile[0] == "ORDNER":
+            ordner.add(teile[1])
+    return repos, ordner
+
+
+def lauf(befehl, env=None, timeout=120, eingabe=None):
+    try:
+        return subprocess.run(befehl, capture_output=True, text=True, env=env,
+                              timeout=timeout, input=eingabe)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(befehl, 124, "", "Zeitüberschreitung")
+
+
+def fehlertext(erg):
+    zeilen = [z for z in (erg.stderr or erg.stdout or "").strip().splitlines() if z.strip()]
+    return zeilen[-1] if zeilen else f"Rückgabewert {erg.returncode}"
+
+
+class Abgleich:
+    def __init__(self, liste, hier):
+        self.hier = hier
+        rechner = liste.get("rechner", {})
+        andere = [r for r in rechner if r != hier]
+        if hier not in rechner or len(andere) != 1:
+            sys.exit(f"Dieser Rechner heißt {hier}, die Liste nennt unter [rechner]: "
+                     f"{', '.join(rechner) or 'nichts'}. Gebraucht werden genau zwei, "
+                     "darunter dieser (oder REPOS_ABGLEICH_RECHNER setzen).")
+        self.dort = andere[0]
+        self.ziel = rechner[self.dort]     # ssh-Ziel des anderen Rechners
+        self.basis = liste.get("basis", "Arbeitsmappe_Lokal/Code").strip("/")
+        repos = liste.get("repos", {})
+        self.pfade = liste.get("pfade", {})
+        self.gehoert = {}                  # name -> Menge der Rechner
+        for name in repos.get("beide", []):
+            self.gehoert.setdefault(name, set()).update({hier, self.dort})
+        for r in (hier, self.dort):
+            for name in repos.get(r, []):
+                self.gehoert.setdefault(name, set()).add(r)
+        laufzeit = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+        self.ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+                    "-o", "ControlMaster=auto",
+                    "-o", f"ControlPath={laufzeit}/repos-abgleich-%C",
+                    "-o", "ControlPersist=60"]
+        self.env_dort = dict(os.environ, GIT_TERMINAL_PROMPT="0",
+                             GIT_SSH_COMMAND=shlex.join(self.ssh))
+        self.env_origin = dict(os.environ, GIT_TERMINAL_PROMPT="0",
+                               GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10")
+
+    # Hilfen ---------------------------------------------------------------
+
+    def pfad(self, name):
+        return self.pfade.get(name, f"{self.basis}/{name}")
+
+    def lokal(self, name):
+        return str(HOME / self.pfad(name))
+
+    def git(self, name, *args, env=None, timeout=120):
+        return lauf(["git", "-C", self.lokal(name), *args], env=env, timeout=timeout)
+
+    def ssh_dort(self, befehl, timeout=120, eingabe=None):
+        return lauf(self.ssh + [self.ziel, befehl], timeout=timeout, eingabe=eingabe)
+
+    def url_dort(self, name):
+        return f"{self.ziel}:{self.pfad(name)}"
+
+    def sha(self, name, ref):
+        erg = self.git(name, "rev-parse", "-q", "--verify", ref + "^{commit}")
+        return erg.stdout.strip() if erg.returncode == 0 else ""
+
+    def vorfahr(self, name, a, b):
+        return a == b or self.git(name, "merge-base", "--is-ancestor", a, b).returncode == 0
+
+    def anzahl(self, name, von, bis):
+        erg = self.git(name, "rev-list", "--count", f"{von}..{bis}")
+        return int(erg.stdout.strip() or 0) if erg.returncode == 0 else 0
+
+    # Stand erheben -----------------------------------------------------------
+
+    def status_args(self):
+        args = [self.basis]
+        for name in sorted(self.gehoert):
+            args += [name, self.pfad(name)]
+        return args
+
+    def erhebe(self):
+        args = self.status_args()
+        erg = lauf(["bash", "-s", "--", *args], eingabe=STATUS_SKRIPT)
+        self.st_hier, self.ordner_hier = lese_status(erg.stdout)
+        erg = self.ssh_dort("bash -s -- " + shlex.join(args), timeout=30, eingabe=STATUS_SKRIPT)
+        if erg.returncode != 0:
+            self.dort_fehler = fehlertext(erg)
+            self.st_dort, self.ordner_dort = {}, set()
+        else:
+            self.dort_fehler = ""
+            self.st_dort, self.ordner_dort = lese_status(erg.stdout)
+
+        # origin und den Zweig des anderen Rechners holen, parallel
+        self.origin_fehler = {}
+        self.dort_holfehler = {}
+
+        def hole_origin(name):
+            erg = self.git(name, "fetch", "-q", "origin", env=self.env_origin, timeout=90)
+            if erg.returncode != 0:
+                self.origin_fehler[name] = fehlertext(erg)
+
+        def hole_dort(name):
+            z = self.st_dort[name].zweig
+            erg = self.git(name, "fetch", "-q", self.url_dort(name),
+                           f"+refs/heads/{z}:refs/remotes/{self.dort}/{z}",
+                           env=self.env_dort, timeout=90)
+            if erg.returncode != 0:
+                self.dort_holfehler[name] = fehlertext(erg)
+
+        aufgaben = []
+        for name, h in self.st_hier.items():
+            if not h.da:
+                continue
+            if h.herkunft:
+                aufgaben.append((hole_origin, name))
+            d = self.st_dort.get(name)
+            if d and d.da and d.zweig and d.kopf:
+                aufgaben.append((hole_dort, name))
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(lambda a: a[0](a[1]), aufgaben))
+
+    # Planen ------------------------------------------------------------------
+
+    def plane(self):
+        self.gleich, self.zu_tun, self.liegen, self.hinweise = [], [], [], []
+        if self.dort_fehler:
+            self.hinweise.append(f"{self.dort} nicht erreichbar ({self.dort_fehler}), "
+                                 "abgeglichen wird nur mit origin")
+        for name in sorted(self.gehoert):
+            self.plane_repo(name)
+        fremd_hier = self.ordner_hier - set(self.gehoert) - {Path(p).name for p in self.pfade.values()}
+        fremd_dort = self.ordner_dort - set(self.gehoert) - {Path(p).name for p in self.pfade.values()}
+        for name in sorted(fremd_hier | fremd_dort):
+            wo = [r for r, menge in ((self.hier, fremd_hier), (self.dort, fremd_dort)) if name in menge]
+            self.hinweise.append(f"nicht in der Liste: {name} (liegt auf {' und '.join(wo)})")
+        for name in sorted(self.origin_fehler):
+            self.hinweise.append(f"origin nicht erreichbar bei {name}: {self.origin_fehler[name]}")
+
+    def plane_repo(self, name):
+        h = self.st_hier.get(name)
+        d = self.st_dort.get(name) if not self.dort_fehler else None
+        soll = self.gehoert[name]
+        soll_hier, soll_dort = self.hier in soll, self.dort in soll
+        aktionen = []
+
+        for r, s in ((self.hier, h), (self.dort, d)):
+            if s and s.da and s.geaendert:
+                self.hinweise.append(f"nicht committet: {name} auf {r} "
+                                     f"({s.geaendert} {'Datei' if s.geaendert == 1 else 'Dateien'})")
+            if s and s.zustand == "kein-git":
+                self.liegen.append(f"{name}: auf {r} liegt unter {self.pfad(name)} ein Ordner ohne Git")
+                return
+
+        # Liegt nur auf einem Rechner
+        if not (h and h.da):
+            if d and d.da and soll_hier:
+                aktionen.append((f"von {self.dort} hierher übertragen", lambda: self.klone_her(name, d)))
+                self.zu_tun.append((f"{name}: fehlt auf {self.hier}", aktionen))
+            elif d is None and self.dort_fehler:
+                if soll_hier:
+                    self.liegen.append(f"{name}: fehlt auf {self.hier}, {self.dort} nicht erreichbar")
+            elif not (d and d.da):
+                self.hinweise.append(f"steht in der Liste, liegt aber auf keinem Rechner unter "
+                                     f"{self.pfad(name)}: {name}")
+            return
+        if not soll_hier:
+            self.hinweise.append(f"{name} liegt auch auf {self.hier}, laut Liste nur auf "
+                                 f"{' und '.join(sorted(soll))}; nicht angefasst")
+            return
+        if not h.zweig or not h.kopf:
+            self.liegen.append(f"{name}: auf {self.hier} kein Zweig ausgecheckt oder noch kein Commit")
+            return
+        zweig = h.zweig
+        dort_da = bool(d and d.da)
+        if d is not None and not dort_da and soll_dort:
+            aktionen.append((f"nach {self.dort} übertragen", lambda: self.klone_hin(name, h)))
+            lage_vorweg = [f"fehlt auf {self.dort}"]
+        else:
+            lage_vorweg = []
+        if dort_da and not soll_dort:
+            self.hinweise.append(f"{name} liegt auch auf {self.dort}, laut Liste nur auf "
+                                 f"{self.hier}; dort nicht angefasst")
+            dort_da = False
+        if dort_da and d.zweig != zweig:
+            self.liegen.append(f"{name}: verschiedene Zweige ausgecheckt, "
+                               f"{self.hier} {zweig or '–'}, {self.dort} {d.zweig or '–'}")
+            return
+        if dort_da and name in self.dort_holfehler:
+            self.liegen.append(f"{name}: Stand von {self.dort} nicht zu holen "
+                               f"({self.dort_holfehler[name]})")
+            return
+
+        L = h.kopf
+        O = self.sha(name, f"refs/remotes/origin/{zweig}") if h.herkunft else ""
+        R = self.sha(name, f"refs/remotes/{self.dort}/{zweig}") if dort_da and d.kopf else ""
+        stände = {self.hier: L}
+        if O:
+            stände["origin"] = O
+        if R:
+            stände[self.dort] = R
+        if h.herkunft and not O and name not in self.origin_fehler:
+            self.hinweise.append(f"{name}: Zweig {zweig} gibt es auf origin nicht")
+
+        spitze = next((c for c in stände.values()
+                       if all(self.vorfahr(name, x, c) for x in stände.values())), None)
+        if spitze is None:
+            paare = []
+            seiten = list(stände.items())
+            for i, (a, sa) in enumerate(seiten):
+                for b, sb in seiten[i + 1:]:
+                    if not self.vorfahr(name, sa, sb) and not self.vorfahr(name, sb, sa):
+                        paare.append(f"{a} {self.anzahl(name, sb, sa)} eigene, "
+                                     f"{b} {self.anzahl(name, sa, sb)} eigene Commits")
+            self.liegen.append(f"{name} ({zweig}): auseinandergelaufen, {'; '.join(paare)}. "
+                               "Von Hand zusammenführen")
+            return
+
+        kurz = spitze[:7]
+        lage = list(lage_vorweg)
+        for seite, s in stände.items():
+            if s != spitze:
+                n = self.anzahl(name, s, spitze)
+                lage.append(f"{seite} {n} zurück")
+        if L != spitze:
+            if h.geaendert:
+                self.liegen.append(f"{name}: {self.hier} liegt zurück und hat nicht committete Änderungen")
+            else:
+                aktionen.append((f"{self.hier} vorspulen auf {kurz}",
+                                 lambda: self.spule_hier(name, spitze)))
+        if O and O != spitze and name not in self.origin_fehler:
+            aktionen.append((f"nach origin schieben", lambda: self.schiebe_origin(name, spitze, zweig)))
+        if R and R != spitze:
+            if d.geaendert:
+                self.liegen.append(f"{name}: {self.dort} liegt zurück und hat nicht committete Änderungen")
+            else:
+                aktionen.append((f"{self.dort} vorspulen auf {kurz}",
+                                 lambda: self.spule_dort(name, spitze, zweig)))
+        if dort_da and O and d.herkunft_kopf != spitze:
+            # origin-Stand auf dem anderen Rechner nachtragen, falls er origin
+            # selbst nicht erreicht. Nur wenn origin danach tatsächlich dort steht.
+            aktionen.append((None, lambda: self.trage_origin_nach(name, spitze, zweig)))
+
+        sichtbar = [a for a in aktionen if a[0]]
+        if not sichtbar:
+            if aktionen:
+                self.zu_tun.append((None, aktionen))
+            if not lage:
+                self.gleich.append(f"{name} {kurz}")
+        else:
+            self.zu_tun.append((f"{name} ({zweig}): {', '.join(lage)}", aktionen))
+
+    # Ausführen ------------------------------------------------------------
+
+    def spule_hier(self, name, spitze):
+        return self.git(name, "merge", "--ff-only", "-q", spitze)
+
+    def schiebe_origin(self, name, spitze, zweig):
+        return self.git(name, "push", "-q", "origin", f"{spitze}:refs/heads/{zweig}",
+                        env=self.env_origin, timeout=90)
+
+    def spule_dort(self, name, spitze, zweig):
+        ref = f"refs/remotes/{self.hier}/{zweig}"
+        erg = self.git(name, "push", "-q", self.url_dort(name), f"+{spitze}:{ref}",
+                       env=self.env_dort)
+        if erg.returncode != 0:
+            return erg
+        return self.ssh_dort(f"git -C {shlex.quote(self.pfad(name))} merge --ff-only -q {ref}")
+
+    def trage_origin_nach(self, name, spitze, zweig):
+        if self.sha(name, f"refs/remotes/origin/{zweig}") != spitze:
+            return None   # origin steht nicht auf der Spitze, nichts nachzutragen
+        return self.git(name, "push", "-q", self.url_dort(name),
+                        f"+refs/remotes/origin/{zweig}:refs/remotes/origin/{zweig}",
+                        env=self.env_dort)
+
+    def klone_her(self, name, d):
+        ziel = Path(self.lokal(name))
+        ziel.parent.mkdir(parents=True, exist_ok=True)
+        erg = lauf(["git", "clone", "-q", "-o", self.dort, self.url_dort(name), str(ziel)],
+                   env=self.env_dort, timeout=600)
+        if erg.returncode != 0 or not d.herkunft:
+            return erg
+        erg = self.git(name, "remote", "add", "origin", d.herkunft)
+        if erg.returncode != 0:
+            return erg
+        z = d.zweig
+        self.git(name, "remote", "remove", self.dort)
+        self.git(name, "config", f"branch.{z}.remote", "origin")
+        self.git(name, "config", f"branch.{z}.merge", f"refs/heads/{z}")
+        if d.herkunft_kopf:
+            # den origin-Stand des anderen Rechners übernehmen
+            self.git(name, "fetch", "-q", self.url_dort(name),
+                     f"+refs/remotes/origin/{z}:refs/remotes/origin/{z}", env=self.env_dort)
+        return erg
+
+    def klone_hin(self, name, h):
+        p = shlex.quote(self.pfad(name))
+        z = h.zweig
+        befehl = (f"test ! -e {p} && mkdir -p \"$(dirname {p})\" && "
+                  f"git init -q -b {shlex.quote(z)} {p}")
+        if h.herkunft:
+            befehl += f" && git -C {p} remote add origin {shlex.quote(h.herkunft)}"
+        erg = self.ssh_dort(befehl)
+        if erg.returncode != 0:
+            return erg
+        refs = [f"+refs/heads/{z}:refs/remotes/{self.hier}/{z}"]
+        if self.sha(name, f"refs/remotes/origin/{z}"):
+            refs.append(f"+refs/remotes/origin/{z}:refs/remotes/origin/{z}")
+        erg = self.git(name, "push", "-q", self.url_dort(name), *refs, env=self.env_dort, timeout=600)
+        if erg.returncode != 0:
+            return erg
+        befehl = f"git -C {p} checkout -q -B {shlex.quote(z)} refs/remotes/{self.hier}/{z}"
+        if h.herkunft:
+            befehl += (f" && git -C {p} config branch.{z}.remote origin"
+                       f" && git -C {p} config branch.{z}.merge refs/heads/{z}")
+        return self.ssh_dort(befehl)
+
+    # Ausgabe ----------------------------------------------------------------
+
+    def zeige(self):
+        print(f"== Abgleich {self.hier} und {self.dort} ==")
+        if self.gleich:
+            print(f"\nGleich ({len(self.gleich)}): " + ", ".join(self.gleich))
+        sichtbar = [(k, a) for k, a in self.zu_tun if k]
+        if sichtbar:
+            print("\nZu tun:")
+            for kopf, aktionen in sichtbar:
+                print(f"  {kopf}")
+                for text, _ in aktionen:
+                    if text:
+                        print(f"     -> {text}")
+        if self.liegen:
+            print("\nBleibt liegen:")
+            for z in self.liegen:
+                print(f"  {z}")
+        if self.hinweise:
+            print("\nHinweise:")
+            for z in self.hinweise:
+                print(f"  {z}")
+        print()
+
+    def fuehre_aus(self):
+        fehler = 0
+        for kopf, aktionen in self.zu_tun:
+            for text, tue in aktionen:
+                erg = tue()
+                if erg is None:
+                    continue
+                name = (kopf or "").split(" ")[0].rstrip(":")
+                if erg.returncode == 0:
+                    if text:
+                        print(f"ok      {name}: {text}")
+                else:
+                    fehler += 1
+                    print(f"FEHLER  {name}: {text or 'origin-Stand nachtragen'}: {fehlertext(erg)}")
+        return fehler
+
+    def schliesse(self):
+        lauf(self.ssh + ["-O", "exit", self.ziel], timeout=5)
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        prog="repos-abgleich",
+        description="Gleicht die Git-Repos zwischen zwei Rechnern und origin ab, nur vorwärts.")
+    ap.add_argument("--nur-zeigen", action="store_true", help="nur die Übersicht, nichts ändern")
+    ap.add_argument("--ja", action="store_true", help="ohne Rückfrage ausführen")
+    ap.add_argument("--liste", default=os.environ.get("REPOS_ABGLEICH_LISTE", LISTE),
+                    help="Liste der Repos (TOML)")
+    args = ap.parse_args()
+
+    pfad = Path(args.liste).expanduser()
+    if not pfad.exists():
+        sys.exit(f"Liste nicht gefunden: {pfad}")
+    with open(pfad, "rb") as f:
+        liste = tomllib.load(f)
+    hier = os.environ.get("REPOS_ABGLEICH_RECHNER") or socket.gethostname().split(".")[0]
+
+    ab = Abgleich(liste, hier)
+    try:
+        ab.erhebe()
+        ab.plane()
+        ab.zeige()
+        if not any(k for k, _ in ab.zu_tun):
+            if ab.zu_tun and not args.nur_zeigen:
+                ab.fuehre_aus()    # nur stilles Nachtragen des origin-Stands
+            print("Nichts zu tun." if not ab.liegen else "Nichts zu tun, was sich von selbst lösen ließe.")
+            sys.exit(1 if ab.liegen else 0)
+        if args.nur_zeigen:
+            sys.exit(0)
+        if not args.ja:
+            try:
+                antwort = input("Ausführen? [j/N] ").strip().lower()
+            except EOFError:
+                antwort = ""
+            if antwort not in ("j", "ja"):
+                print("Nichts geändert.")
+                sys.exit(0)
+        fehler = ab.fuehre_aus()
+        sys.exit(1 if fehler or ab.liegen else 0)
+    finally:
+        ab.schliesse()
+
+
+if __name__ == "__main__":
+    main()

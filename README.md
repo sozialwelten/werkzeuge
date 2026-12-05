@@ -15,6 +15,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `jahresuebersicht` | druckt aus einer Konferenzliste im Obsidian-Vault eine Jahresübersicht im Querformat A4: Monate als Zeilen, Tage als Spalten, Events als getönte Kästchen je Kategorie mit Farbe und Symbol, erwartete Termine gestrichelt, vom Vorjahr geschätzte gepunktet, Einreichungsfristen als Stift im Tag. Aufruf siehe unten | `python3`, `reportlab` (Paket `python3-reportlab`) |
 | `matrix-commander-aktualisieren` | installiert und aktualisiert [matrix-commander-rs](https://github.com/8go/matrix-commander-rs), einen Matrix-Client für die Kommandozeile, aus den fertigen Dateien der GitHub-Releases. Prüft die SHA-256-Summe gegen die von GitHub veröffentlichte, behält die vorige Fassung. `--pruefen` meldet nur, ob es eine neuere gibt | `python3`, x86_64 oder aarch64 |
 | `matrix-senden` | schickt Text aus der Zwischenablage oder einer Pipe in einen Matrix-Raum, gefunden über ID, Alias oder Namensteil, Direktchats über `@person`. Zeigt Raum und Text vor dem Senden und fragt nach, `--raeume` listet die Räume. Aufruf siehe unten | `python3`, `matrix-commander-rs` (über `matrix-commander-aktualisieren`), für `-z` `wl-paste` |
+| `repos-abgleich` | bringt die Git-Repos auf zwei Rechnern und bei origin auf denselben Stand, nur vorwärts. Eine Liste sagt, welches Repo auf welchen Rechner gehört, fehlende werden vom anderen Rechner übertragen. Zeigt erst eine Übersicht und führt nach Rückfrage aus, lässt nicht committete Änderungen und auseinandergelaufene Stände liegen und meldet sie. Aufruf siehe unten | `python3` ab 3.11, `ssh` ohne Passwortabfrage zum anderen Rechner, für origin ein `ssh-agent` mit den Schlüsseln |
 | `mailregeln-abgleich` | gleicht die Filterregeln von Thunderbird (`msgFilterRules.dat`) zwischen zwei Rechnern per ssh ab. Ordnet die Konten über Benutzername und Server aus der `prefs.js` zu, zeigt Unterschiede als diff und kopiert die neuere Fassung erst nach Rückfrage, nie auf einen Rechner, auf dem Thunderbird läuft. Aufruf siehe unten | `ssh` und `scp` ohne Passwortabfrage zum anderen Rechner |
 | `kontoabruf` | holt die Umsätze des Girokontos über die PSD2-Schnittstelle von [Enable Banking](https://enablebanking.com) und schreibt sie als CSV im Format, das `kontoauswertung` liest. Die Bank liefert keinen Saldo nach jeder Buchung, deshalb setzt es am letzten Tag der vorhandenen Exporte an, prüft die Tage, die in beiden Quellen stehen, und schreibt nur, wenn am Ende ein Saldo der Bank herauskommt. Aufruf siehe unten | `python3` ab 3.9, `openssl`, ein eigenes Konto bei Enable Banking |
 | `mbox-suche` | durchsucht Mailarchive im mbox-Format, etwa die Monatsarchive einer Mailman-Liste, mit einem regulären Ausdruck in Betreff, Absender und Text. Gibt je Treffer eine Zeile, ganze Mails oder eine interaktive Liste mit Vorschau aus. Aufruf siehe unten | `python3`, für `-i` `fzf` und `less` |
@@ -119,6 +120,36 @@ Die Ordner unter `ImapMail` heißen nicht auf jedem Rechner gleich, Thunderbird 
 
 Sind die Regeln eines Kontos verschieden, zeigt es den Unterschied und beide Änderungszeiten und schlägt die neuere Fassung als Quelle vor. Die Änderungszeit ist nur ein Hinweis, Thunderbird schreibt die Datei auch neu, wenn ein Ordner umbenannt wird. Kopiert wird nur nach Rückfrage und nicht, wenn Thunderbird auf dem Zielrechner läuft, weil es die Regeln beim Beenden aus dem Speicher zurückschreibt. Vor jedem Überschreiben liegt die bisherige Datei mit Zeitstempel unter `~/.local/state/mailregeln/` auf dem Zielrechner.
 
+## repos-abgleich
+
+    repos-abgleich [--nur-zeigen] [--ja] [--liste DATEI]
+
+Entstanden, weil zwei Rechner abwechselnd an derselben Dockingstation hängen und sich schlecht merken lässt, auf welchem zuletzt an welchem Repo gearbeitet wurde. Das Werkzeug läuft auf einem der beiden Rechner. Es liest den Stand der eigenen Repos, fragt den anderen Rechner mit einem ssh-Aufruf nach seinem, holt origin und den ausgecheckten Zweig des anderen Rechners nach `refs/remotes/RECHNER/ZWEIG` und sucht je Repo den Commit, der die Stände aller drei Seiten enthält. Dorthin wird jede Seite gebracht: der eigene Rechner mit `merge --ff-only`, origin mit `push`, der andere Rechner, indem der Commit nach `refs/remotes/DIESER-RECHNER/ZWEIG` geschoben und dort per ssh mit `merge --ff-only` übernommen wird. Ein Push in einen ausgecheckten Zweig wäre auf dem anderen Rechner abgewiesen.
+
+Angefasst wird nur, was sich ohne Zusammenführen lösen lässt. Unter „Bleibt liegen“ stehen auseinandergelaufene Stände mit der Zahl eigener Commits je Seite, Seiten, die zurückliegen und nicht committete Änderungen haben, verschiedene ausgecheckte Zweige und Repos ohne ausgecheckten Zweig. Nicht committete Änderungen nennt die Übersicht auch sonst unter „Hinweise“, ebenso Repos, die unter dem Basisordner liegen, aber nicht in der Liste stehen.
+
+Fehlt ein Repo auf einem Rechner, auf den es laut Liste gehört, wird es vom anderen übertragen, nicht von origin geklont, damit auch nicht gepushte Commits mitkommen. origin zeigt danach auf dieselbe Adresse wie auf dem anderen Rechner. Nicht committete Änderungen reisen dabei nicht mit.
+
+Ein Rechner ohne `ssh-agent` in der ssh-Sitzung erreicht origin nicht selbst. Deshalb trägt das Werkzeug dort auch den Stand von origin nach (`refs/remotes/origin/ZWEIG`), sobald origin nachweislich auf dem abgeglichenen Commit steht. Ist der andere Rechner nicht erreichbar, wird nur mit origin abgeglichen. Alle ssh-Verbindungen zum anderen Rechner laufen über eine gemeinsame Verbindung (`ControlMaster`), die eine Minute nach dem Lauf schließt.
+
+Die Liste ist eine TOML-Datei, Standard `~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/repos-abgleich.toml`, änderbar mit `--liste` oder `REPOS_ABGLEICH_LISTE`. Sie liegt in der Nextcloud, damit beide Rechner dieselbe lesen. Pfade gelten relativ zum Home-Verzeichnis und sind auf beiden Rechnern gleich. Den Namen dieses Rechners liefert `hostname`, ersetzen lässt er sich mit `REPOS_ABGLEICH_RECHNER`.
+
+    basis = "Arbeitsmappe_Lokal/Code"
+
+    [rechner]                  # Rechnername = ssh-Ziel, genau zwei
+    laptop = "laptop"
+    werkstatt = "werkstatt.local"
+
+    [repos]
+    beide = ["werkzeuge", "notizen"]
+    werkstatt = ["gpu-dienst"]  # nur dort
+    laptop = []
+
+    [pfade]                    # Repos außerhalb von basis
+    notizen = "Dokumente/notizen"
+
+Der Rückgabewert ist 0, wenn danach alles gleich ist, sonst 1.
+
 ## ablage_bericht
 
     ablage_bericht --aus DATEI [--name NAME] [--eingehaengt PFAD] [--verweis NOTIZ] [--probe] ORDNER [ORDNER …]
@@ -203,4 +234,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
 - `jahresuebersicht`: GPL-3.0-or-later, die eingebetteten Symbole aus Tabler Icons von Paweł Kuna unter MIT-Lizenz (Hinweis in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
