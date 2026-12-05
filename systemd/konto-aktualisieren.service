@@ -1,0 +1,12 @@
+[Unit]
+Description=Kontoumsätze über Enable Banking holen und die Kontoauswertung erneuern
+# Nur auf einem Rechner, damit nicht zwei Rechner gleichzeitig in den CSV-Ordner der Nextcloud schreiben
+ConditionHost=strategy
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/bin:/usr/local/bin:/usr/bin:/bin
+# Nach dem Start kann das Netz noch fehlen: bis zu fünf Minuten auf die API warten
+ExecStartPre=/bin/sh -c 'for i in $$(seq 30); do getent hosts api.enablebanking.com >/dev/null && exit 0; sleep 10; done; exit 1'
+ExecStart=/bin/bash -c '. %h/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/bash_aliases_gemeinsam && _konto_aktualisieren'
+ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || notify-send -u critical "konto-aktualisieren fehlgeschlagen" "Verlauf: journalctl --user -u konto-aktualisieren"'
