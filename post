@@ -291,10 +291,20 @@ def text_von(msg):
     teil = msg.get_body(preferencelist=("plain", "html"))
     if teil is None:
         return ""
-    try:
-        inhalt = teil.get_content()
-    except Exception:
-        inhalt = teil.get_payload(decode=True).decode("utf-8", "replace")
+    # Selbst dekodieren statt get_content(): Manche Absender (etwa der Mailserver
+    # der Berliner Volkshochschulen) schicken Latin-1-Text ohne oder mit falscher
+    # Zeichensatzangabe, get_content() macht daraus Ersatzzeichen.
+    roh = teil.get_payload(decode=True) or b""
+    for zeichensatz in (teil.get_content_charset(), "utf-8", "cp1252"):
+        if not zeichensatz:
+            continue
+        try:
+            inhalt = roh.decode(zeichensatz)
+            break
+        except (LookupError, UnicodeDecodeError):
+            continue
+    else:
+        inhalt = roh.decode("latin-1")
     if teil.get_content_type() == "text/html":
         inhalt = html_zu_text(inhalt)
     return inhalt.strip()
