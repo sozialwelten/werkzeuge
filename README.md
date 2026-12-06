@@ -171,7 +171,12 @@ mbox-suche -o ~/archiv kinder 2015     # nur Dateien, deren Name mit 2015 beginn
 mbox-suche -o ~/archiv -v kinder       # ganze Mails
 mbox-suche -o ~/archiv -i kinder       # Trefferliste in fzf mit Vorschau
 mbox-suche -o ~/archiv -r -i kinder    # dieselbe Liste, neueste zuerst (-r gilt auch ohne -i)
+mbox-suche -o ~/archiv -b kinder       # Überblick: Datum und Betreff, jeder Betreff nur einmal
+mbox-suche -o ~/archiv -k 3 kinder     # alle Fundstellen je Mail mit drei Zeilen Umgebung, ohne Zitate
+mbox-suche -o ~/archiv -v --ohne-zitate kinder > ~/Downloads/kinder.txt   # ganze Mails ohne zitierte Zeilen
 ```
+
+Für eine Recherche über viele Jahre empfiehlt sich diese Reihenfolge: zuerst `-b` mit einem breiten Ausdruck, um zu sehen, welche Themen und Protokolle es gibt. Dann `-k` mit kleinem Fenster für alle Fundstellen und zuletzt `-k` mit großem Fenster und engerem Ausdruck oder Präfix für einzelne Protokolle. Zitierte Zeilen lassen `-k` und `--ohne-zitate` weg, damit jede Aussage nur einmal und bei ihrer Urheberin erscheint. `-b` fasst Betreffe zusammen, die sich nur durch `Re:`, `AW:`, `WG:`, `Fwd:` oder ein Listenkürzel in eckigen Klammern unterscheiden.
 
 Im interaktiven Modus öffnet Enter oder ein Doppelklick die Mail in `less`, `q` führt zurück zur Liste, Esc beendet. Tippen in der Liste filtert die Treffer weiter. Die Fundstellen sind in Vorschau und `less` markiert. Sollen zwei Begriffe irgendwo in derselben Mail stehen, hilft `(?s)` am Anfang des Ausdrucks: `'(?s)kinder.*antrag|antrag.*kinder'`.
 

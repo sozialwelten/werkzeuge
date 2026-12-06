@@ -2,7 +2,7 @@
 """mbox-suche: Mailarchive im mbox-Format durchsuchen, auf Wunsch interaktiv mit fzf.
 
 Aufruf:
-  mbox-suche [-o ORDNER] [-r] [-v | -i] BEGRIFF [PRÄFIX]
+  mbox-suche [-o ORDNER] [-r] [-v [--ohne-zitate] | -k N | -b | -i] BEGRIFF [PRÄFIX]
 
 ORDNER enthält die Archivdateien (*.txt oder *.mbox), etwa Mailman-Monatsarchive
 wie 2024-March.txt. Ohne -o gilt die Umgebungsvariable MBOX_ARCHIV.
@@ -12,6 +12,9 @@ etwa 2019 oder 2019-March.
 
   -r   neueste zuerst statt chronologisch
   -v   ganze Mails ausgeben statt einer Zeile je Treffer
+       --ohne-zitate  dabei Zeilen weglassen, die mit > beginnen
+  -k N alle Fundstellen je Mail mit N Zeilen Umgebung, ohne Zitate
+  -b   Überblick: Datum und Betreff, jeder Betreff nur einmal
   -i   interaktiv: Trefferliste in fzf mit Vorschau, Enter oder Doppelklick
        öffnet die Mail in less, q führt zurück, Esc beendet
 """
@@ -107,6 +110,29 @@ def zeige(datei, schluessel, muster):
         print(markieren(zeile, muster))
 
 
+def ohne_zitate(zeilen):
+    return [z for z in zeilen if not z.lstrip().startswith('>')]
+
+
+def kontext(inhalt, muster, n):
+    zeilen = ohne_zitate(inhalt.splitlines())
+    gezeigt = set()
+    for i, z in enumerate(zeilen):
+        if not muster.search(z):
+            continue
+        bereich = range(max(0, i - n), min(len(zeilen), i + n + 1))
+        if gezeigt and min(bereich) > max(gezeigt) + 1:
+            print('    [...]')
+        for j in bereich:
+            if j not in gezeigt and zeilen[j].strip():
+                print('    ' + markieren(zeilen[j].rstrip()[:300], muster))
+            gezeigt.add(j)
+
+
+def grundbetreff(betreff):
+    return re.sub(r'^((re|aw|wg|fwd?|antw)\s*:\s*|\[[^\]]+\]\s*)+', '', betreff, flags=re.I).strip()
+
+
 def sortiert(ordner, muster, praefix, neu_zuerst):
     if not neu_zuerst:
         return treffer(ordner, muster, praefix)
@@ -144,7 +170,8 @@ def main():
         zeige(args[1], args[2], re.compile(quelle, re.I) if quelle else None)
         return
     ordner = os.environ.get('MBOX_ARCHIV', '')
-    voll = inter = neu_zuerst = False
+    voll = inter = neu_zuerst = betreffe = zitate_weg = False
+    umgebung = None
     while args and args[0].startswith('-'):
         schalter = args.pop(0)
         if schalter == '-o' and args:
@@ -155,13 +182,19 @@ def main():
             inter = True
         elif schalter == '-r':
             neu_zuerst = True
+        elif schalter == '-b':
+            betreffe = True
+        elif schalter == '--ohne-zitate':
+            zitate_weg = True
+        elif schalter == '-k' and args and args[0].isdigit():
+            umgebung = int(args.pop(0))
         elif schalter in ('-h', '--help'):
             print(__doc__.strip())
             return
         else:
             sys.exit(f'Unbekannte Option: {schalter}')
     if not args:
-        sys.exit('Aufruf: mbox-suche [-o ORDNER] [-r] [-v | -i] BEGRIFF [PRÄFIX]')
+        sys.exit('Aufruf: mbox-suche [-o ORDNER] [-r] [-v [--ohne-zitate] | -k N | -b | -i] BEGRIFF [PRÄFIX]')
     ordner = os.path.expanduser(ordner)
     if not os.path.isdir(ordner):
         sys.exit(f'Kein Archivordner: {ordner or "(MBOX_ARCHIV nicht gesetzt)"}')
@@ -171,19 +204,29 @@ def main():
         interaktiv(ordner, muster, quelle, praefix, neu_zuerst)
         return
     anzahl = 0
+    gesehen = set()
     try:
         for datei, _, datum, name, betreff, inhalt in sortiert(ordner, muster, praefix, neu_zuerst):
             anzahl += 1
+            if betreffe:
+                grund = grundbetreff(betreff)
+                if grund.lower() not in gesehen:
+                    gesehen.add(grund.lower())
+                    print(f'{datum} | {grund}')
+                continue
             print(f'{datum} | {name} | {betreff}')
             if voll:
-                print(inhalt.strip())
+                zeilen = inhalt.strip().splitlines()
+                print('\n'.join(ohne_zitate(zeilen) if zitate_weg else zeilen))
                 print('-' * 72)
+            elif umgebung is not None:
+                kontext(inhalt, muster, umgebung)
             else:
                 for zeile in inhalt.splitlines():
                     if muster.search(zeile) and not zeile.lstrip().startswith('>'):
                         print('    ' + zeile.strip()[:160])
                         break
-        print(f'\n{anzahl} Treffer')
+        print(f'\n{anzahl} Treffer' + (f', {len(gesehen)} ' + ('Betreff' if len(gesehen) == 1 else 'Betreffe') if betreffe else ''))
     except BrokenPipeError:
         sys.stderr.close()
 
