@@ -1,0 +1,139 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# daten-sichern: einen Datenordner verschlüsselt mit restic auf eine zweite Platte sichern und
+# die Textdateien daraus gepackt in die Nextcloud legen.
+#
+# Aufruf:
+#   daten-sichern               Sicherung (restic) und Textarchiv
+#   daten-sichern --stand       Schnappschüsse, Textarchiv und letzte Protokollzeilen zeigen
+#   daten-sichern --einrichten  einmalig: Passwortdatei erzeugen und restic-Repository anlegen
+#
+# Einstellungen über Umgebungsvariablen, die Vorgaben passen zu medienlabor:
+#   DATEN                 zu sichernder Ordner, muss ein Einhängepunkt sein   (/mnt/daten)
+#   ARCHIV                Einhängepunkt der zweiten Platte                    (/mnt/archiv)
+#   RESTIC_REPOSITORY     Repository auf der zweiten Platte                   ($ARCHIV/sicherung-daten)
+#   RESTIC_PASSWORD_FILE  Passwortdatei, Rechte 600                           (~/.config/daten-sichern/restic-passwort)
+#   TEXTZIEL              Ordner für das Textarchiv in der Nextcloud          (~/Nextcloud/Backups/medienlabor)
+#
+# Ist ARCHIV nicht eingehängt, wäre der Ordner nur ein leeres Verzeichnis auf der Systemplatte.
+# Dann entfällt die restic-Sicherung, das Textarchiv wird trotzdem geschrieben, Rückgabewert 2.
+# Rückgabewerte: 0 alles gesichert, 1 Fehler, 2 Archivplatte fehlt.
+set -u
+
+DATEN=${DATEN:-/mnt/daten}
+ARCHIV=${ARCHIV:-/mnt/archiv}
+export RESTIC_REPOSITORY=${RESTIC_REPOSITORY:-$ARCHIV/sicherung-daten}
+export RESTIC_PASSWORD_FILE=${RESTIC_PASSWORD_FILE:-$HOME/.config/daten-sichern/restic-passwort}
+TEXTZIEL=${TEXTZIEL:-$HOME/Nextcloud/Backups/medienlabor}
+TEXTNAME=daten-text.tar.zst
+ZUSTAND=${XDG_STATE_HOME:-$HOME/.local/state}/daten-sichern
+ARBEIT=${XDG_CACHE_HOME:-$HOME/.cache}/daten-sichern
+PROTOKOLL=$ZUSTAND/protokoll.log
+
+# Gebaute Seiten lassen sich neu erzeugen und gehören nicht in die Sicherung.
+AUSSCHLUSS=("$DATEN/lost+found" "$DATEN/lesesaal/seite" "*.lock")
+# Schnappschüsse: 14 tägliche, 8 wöchentliche, 12 monatliche
+BEHALTEN=(--keep-daily 14 --keep-weekly 8 --keep-monthly 12)
+# Was ins Textarchiv kommt: Endungen, höchstens so groß
+TEXTENDUNGEN='md|txt|json|jsonl|tsv|csv|srt|vtt|html|xml|toml|yaml|yml|log|sqlite|db'
+TEXTHOECHSTENS=50M
+
+mkdir -p "$ZUSTAND" "$ARBEIT"
+
+meldung() {
+    printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" | tee -a "$PROTOKOLL"
+}
+
+einrichten() {
+    command -v restic >/dev/null || { echo "restic fehlt (Paket restic)"; exit 1; }
+    mountpoint -q "$ARCHIV" || { echo "$ARCHIV ist nicht eingehängt"; exit 2; }
+    if [ ! -s "$RESTIC_PASSWORD_FILE" ]; then
+        mkdir -p "$(dirname "$RESTIC_PASSWORD_FILE")"
+        chmod 700 "$(dirname "$RESTIC_PASSWORD_FILE")"
+        ( umask 077; head -c 32 /dev/urandom | base64 > "$RESTIC_PASSWORD_FILE" )
+        echo "Passwortdatei angelegt: $RESTIC_PASSWORD_FILE (Rechte 600). Ohne dieses Passwort ist die"
+        echo "Sicherung nicht lesbar: in den Passwortmanager übernehmen."
+    else
+        echo "Passwortdatei vorhanden: $RESTIC_PASSWORD_FILE"
+    fi
+    if restic cat config >/dev/null 2>&1; then
+        echo "Repository vorhanden: $RESTIC_REPOSITORY"
+    else
+        restic init >/dev/null && echo "Repository angelegt: $RESTIC_REPOSITORY"
+    fi
+}
+
+stand() {
+    echo "-- Schnappschüsse in $RESTIC_REPOSITORY"
+    if mountpoint -q "$ARCHIV"; then
+        restic snapshots --compact 2>&1 | tail -n 8 | sed 's/^/  /'
+        restic stats --mode raw-data 2>/dev/null | grep -E 'Total Size|Total Uncompressed' | sed 's/^ */  /'
+    else
+        echo "  $ARCHIV ist nicht eingehängt"
+    fi
+    echo "-- Textarchiv"
+    ls -lh "$TEXTZIEL/$TEXTNAME" 2>/dev/null | awk '{print "  "$5, $6, $7, $8, $9}' || echo "  noch keins"
+    echo "-- Protokoll"
+    tail -n 6 "$PROTOKOLL" 2>/dev/null | sed 's/^/  /'
+}
+
+textarchiv() {
+    mkdir -p "$TEXTZIEL"
+    local tmp="$ARBEIT/$TEXTNAME.neu" liste="$ARBEIT/liste" anzahl
+    ( cd "$DATEN" && find . \( -path ./lesesaal/seite -o -path ./lost+found \) -prune -o \
+        -type f -size -"$TEXTHOECHSTENS" -regextype posix-extended -iregex ".*\.($TEXTENDUNGEN)" -print0 ) > "$liste"
+    anzahl=$(tr -cd '\0' < "$liste" | wc -c)
+    if ! ( set -o pipefail; cd "$DATEN" && tar --null -T "$liste" -cf - | zstd -q -10 -T0 -f -o "$tmp" ); then
+        rm -f "$tmp"
+    fi
+    rm -f "$liste"
+    if [ -s "$tmp" ] && zstd -q -t "$tmp"; then
+        # $ARBEIT und $TEXTZIEL liegen im selben Dateisystem: mv benennt nur um, der Nextcloud-Client
+        # sieht nie eine halb geschriebene Datei.
+        mv -f "$tmp" "$TEXTZIEL/$TEXTNAME"
+        meldung "Textarchiv: $anzahl Dateien, $(du -h "$TEXTZIEL/$TEXTNAME" | cut -f1) in $TEXTZIEL"
+        return 0
+    fi
+    rm -f "$tmp"
+    meldung "FEHLER: Textarchiv nicht geschrieben"
+    return 1
+}
+
+sicherung() {
+    command -v restic >/dev/null || { meldung "FEHLER: restic fehlt"; return 1; }
+    [ -s "$RESTIC_PASSWORD_FILE" ] || { meldung "FEHLER: keine Passwortdatei, erst daten-sichern --einrichten"; return 1; }
+    local ausschluss=() a
+    for a in "${AUSSCHLUSS[@]}"; do ausschluss+=(--exclude "$a"); done
+    restic unlock >/dev/null 2>&1   # entfernt nur verwaiste Sperren eines abgebrochenen Laufs
+    local ausgabe
+    if ! ausgabe=$(restic backup "$DATEN" --one-file-system --tag "$(hostname -s)" "${ausschluss[@]}" 2>&1); then
+        meldung "FEHLER: restic backup"; printf '%s\n' "$ausgabe" | tail -n 5 >> "$PROTOKOLL"; return 1
+    fi
+    meldung "restic: $(printf '%s\n' "$ausgabe" | grep -E '^(Added to the repository|snapshot .* saved)' | tr '\n' ' ')"
+    if ! restic forget --tag "$(hostname -s)" "${BEHALTEN[@]}" --prune >/dev/null 2>&1; then
+        meldung "FEHLER: restic forget/prune"; return 1
+    fi
+    if [ "$(date +%u)" = 7 ]; then   # sonntags prüfen, ob das Repository in sich stimmig ist
+        restic check >/dev/null 2>&1 && meldung "restic check: in Ordnung" || { meldung "FEHLER: restic check"; return 1; }
+    fi
+    return 0
+}
+
+case "${1:-}" in
+    --einrichten) einrichten; exit $? ;;
+    --stand) stand; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    "") ;;
+    *) echo "unbekannte Option: $1"; exit 1 ;;
+esac
+
+mountpoint -q "$DATEN" || { meldung "FEHLER: $DATEN ist nicht eingehängt"; exit 1; }
+code=0
+textarchiv || code=1
+if mountpoint -q "$ARCHIV"; then
+    sicherung || code=1
+else
+    meldung "Archivplatte $ARCHIV nicht eingehängt, restic-Sicherung ausgelassen"
+    [ $code = 0 ] && code=2
+fi
+exit $code

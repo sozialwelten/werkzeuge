@@ -1,0 +1,9 @@
+[Unit]
+Description=/mnt/daten mit restic auf die Archivplatte sichern, Textdateien in die Nextcloud
+ConditionPathIsMountPoint=/mnt/daten
+
+[Service]
+Type=oneshot
+ExecStart=%h/Arbeitsmappe_Lokal/Code/werkzeuge/daten-sichern
+Nice=10
+IOSchedulingClass=idle

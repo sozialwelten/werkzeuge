@@ -19,6 +19,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `mailregeln-abgleich` | gleicht die Filterregeln von Thunderbird (`msgFilterRules.dat`) zwischen zwei Rechnern per ssh ab. Ordnet die Konten über Benutzername und Server aus der `prefs.js` zu, zeigt Unterschiede als diff und kopiert die neuere Fassung erst nach Rückfrage, nie auf einen Rechner, auf dem Thunderbird läuft. Aufruf siehe unten | `ssh` und `scp` ohne Passwortabfrage zum anderen Rechner |
 | `kontoabruf` | holt die Umsätze des Girokontos über die PSD2-Schnittstelle von [Enable Banking](https://enablebanking.com) und schreibt sie als CSV im Format, das `kontoauswertung` liest. Die Bank liefert keinen Saldo nach jeder Buchung, deshalb setzt es am letzten Tag der vorhandenen Exporte an, prüft die Tage, die in beiden Quellen stehen, und schreibt nur, wenn am Ende ein Saldo der Bank herauskommt. Aufruf siehe unten | `python3` ab 3.9, `openssl`, ein eigenes Konto bei Enable Banking |
 | `mbox-suche` | durchsucht Mailarchive im mbox-Format, etwa die Monatsarchive einer Mailman-Liste, mit einem regulären Ausdruck in Betreff, Absender und Text. Gibt je Treffer eine Zeile, ganze Mails oder eine interaktive Liste mit Vorschau aus. Aufruf siehe unten | `python3`, für `-i` `fzf` und `less` |
+| `daten-sichern` | sichert einen Datenordner verschlüsselt mit [restic](https://restic.net) auf eine zweite Platte, als täglicher Schnappschuss mit Ablaufregel, und legt die Textdateien daraus zusätzlich als ein gepacktes Archiv in einen Nextcloud-Ordner. Prüft vorher, ob die zweite Platte wirklich eingehängt ist. Aufruf siehe unten | `restic`, `zstd` |
 
 `notiz`, `vault-statistik` und `vault-pruefung` für die Arbeit mit einem Markdown-Vault sind nach [vault-assistenz](https://github.com/sozialwelten/vault-assistenz) umgezogen, dort mit der Arbeitsweise, für die sie gebaut sind.
 
@@ -176,6 +177,22 @@ Im interaktiven Modus öffnet Enter oder ein Doppelklick die Mail in `less`, `q`
 
 Mailman liefert die gepackten Monatsarchive (`.txt.gz`) je nach Server schon entpackt aus. Dann genügt es, sie als `.txt` zu speichern.
 
+## daten-sichern
+
+    daten-sichern --einrichten    einmalig: Passwortdatei erzeugen, restic-Repository anlegen
+    daten-sichern                 Sicherung und Textarchiv
+    daten-sichern --stand         Schnappschüsse, Textarchiv, letzte Protokollzeilen
+
+Gedacht für einen Rechner mit einem verschlüsselten Datenlaufwerk (`/mnt/daten`) und einer zweiten, unverschlüsselten Platte (`/mnt/archiv`). Eine einfache Spiegelung mit rsync würde die Daten unverschlüsselt auf die zweite Platte legen. restic verschlüsselt das Repository, speichert gleiche Inhalte nur einmal und hält Schnappschüsse: 14 tägliche, 8 wöchentliche, 12 monatliche. Was auf dem Datenlaufwerk gelöscht oder überschrieben wird, steckt noch in den älteren Schnappschüssen. Sonntags prüft `restic check` das Repository.
+
+Das Passwort steht in `~/.config/daten-sichern/restic-passwort` (Rechte 600) und gehört zusätzlich in einen Passwortmanager, sonst ist die Sicherung mit dem Rechner verloren.
+
+Ist `/mnt/archiv` nicht eingehängt, wäre der Ordner nur ein leeres Verzeichnis auf der Systemplatte, und eine Sicherung würde dort landen. `daten-sichern` prüft das mit `mountpoint` und lässt die restic-Sicherung dann aus.
+
+Das Textarchiv enthält alle Dateien mit den Endungen md, txt, json, jsonl, tsv, csv, srt, vtt, html, xml, toml, yaml, yml, log, sqlite und db unter 50 MB als eine einzige Datei `daten-text.tar.zst`. Eine Datei statt Zehntausender kleiner hält den Nextcloud-Client ruhig, ältere Fassungen bewahrt die Nextcloud selbst auf. Das ist die Kopie außer Haus für alles, was Rechenzeit gekostet hat, etwa Transkripte. Große Aufnahmen liegen nur auf den beiden Platten.
+
+Ausgeschlossen sind `lost+found`, `lesesaal/seite` (lässt sich neu bauen) und Sperrdateien. Ordner und Ziele lassen sich über Umgebungsvariablen ändern, siehe Kopf des Skripts. Protokoll in `~/.local/state/daten-sichern/protokoll.log`.
+
 ## aliase
 
 Kleine Shell-Aliase, die auf allen Rechnern gelten sollen. Einbinden mit einer Zeile in `~/.bash_aliases`:
@@ -221,6 +238,8 @@ Im Ordner `systemd` liegen Einheiten, die als Benutzer laufen, ohne `sudo`. `ein
     journalctl --user -u konto-aktualisieren     # Verlauf der Läufe
     systemctl --user start konto-aktualisieren   # sofort einmal laufen lassen
 
+`daten-sichern.timer` startet `daten-sichern.service` täglich um 21:15 Uhr, nach dem Ende der Tagesarbeit. Mit `Persistent=true` holt systemd einen verpassten Lauf nach dem nächsten Hochfahren nach. Die Einheit hat `ConditionPathIsMountPoint=/mnt/daten`: Auf einem Rechner ohne dieses Laufwerk überspringt systemd sie, deshalb kann `einrichten` sie überall installieren. Der Dienst läuft mit niedriger Priorität für Rechenzeit und Plattenzugriffe.
+
 ## Einrichtung
 
     git clone git@github.com:sozialwelten/werkzeuge.git
@@ -235,4 +254,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
 - `jahresuebersicht`: GPL-3.0-or-later, die eingebetteten Symbole aus Tabler Icons von Paweł Kuna unter MIT-Lizenz (Hinweis in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `daten-sichern`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
