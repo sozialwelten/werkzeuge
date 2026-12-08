@@ -71,9 +71,34 @@ alias clear='_clear'
 
 # Offene Pull Requests und Issues auf GitHub und ungelesene Benachrichtigungen
 _github_beitraege() {
+  local ich seit seit2 repo nr art datum titel r rel l
+  ich=$(gh api user --jq .login) || return 1
+  seit=$(date -d '7 days ago' +%F)
+  seit2=$(date -u -d '2 days ago' +%Y-%m-%dT%H:%M:%SZ)
   echo "== Offene Pull Requests =="; gh search prs --author=@me --state=open --sort=updated
   echo "== Offene Issues =="; gh search issues --author=@me --state=open --sort=updated
-  echo "== Ungelesene Benachrichtigungen =="; gh api notifications --jq '.[] | .updated_at[:16] + "  " + .repository.full_name + "  " + .subject.type + "  " + .subject.title'
+  echo "== Geschlossen oder gemergt seit $(date -d "$seit" +%d.%m.), mit letztem Beitrag =="
+  gh api -X GET search/issues -f q="author:$ich is:closed closed:>=$seit" -f sort=updated -f per_page=30 \
+    --jq '.items[] | [(.repository_url | sub(".*/repos/"; "")), (.number | tostring), (if .pull_request.merged_at then "gemergt" elif .pull_request then "PR geschlossen" else "geschlossen" end), .closed_at[:10], .title] | @tsv' </dev/null |
+  while IFS=$'\t' read -r repo nr art datum titel; do
+    printf '%s#%s  %s %s  %s\n' "$repo" "$nr" "$art" "$datum" "$titel"
+    l=$({ gh api "repos/$repo/issues/$nr/comments?per_page=100" --jq '.[] | .created_at[:16] + " " + .user.login' </dev/null
+          if [ "$art" != geschlossen ]; then
+            gh api "repos/$repo/pulls/$nr/comments?per_page=100" --jq '.[] | .created_at[:16] + " " + .user.login + " (Code)"' </dev/null
+            gh api "repos/$repo/pulls/$nr/reviews?per_page=100" --jq '.[] | select(.submitted_at) | .submitted_at[:16] + " " + .user.login + " (Review)"' </dev/null
+          fi; } | sort | tail -n 1)
+    if [ -n "$l" ]; then echo "    letzter Beitrag: ${l#* } ${l%% *}"; else echo "    keine Kommentare"; fi
+  done
+  echo "== Neuestes Release der Projekte, zu denen ich beitrage =="
+  { gh api -X GET search/issues -f q="author:$ich is:open" -f per_page=50 --jq '.items[].repository_url' </dev/null
+    gh api -X GET search/issues -f q="author:$ich closed:>=$seit" -f per_page=50 --jq '.items[].repository_url' </dev/null
+  } | sed 's#.*/repos/##' | sort -u | grep -v "^$ich/" |
+  while read -r r; do
+    rel=$(gh api "repos/$r/releases/latest" --jq '.tag_name + "  " + .published_at[:10]' 2>/dev/null </dev/null) || rel="kein Release"
+    printf '%s  %s\n' "$r" "$rel"
+  done
+  echo "== Benachrichtigungen seit $(date -d "$seit2" '+%d.%m. %H:%M'), auch gelesene =="
+  gh api "notifications?all=true&since=$seit2" --jq '.[] | (if .unread then "neu      " else "gelesen  " end) + .updated_at[:16] + "  " + .repository.full_name + "  " + .subject.type + "  " + .subject.title' </dev/null
   echo "Einzelner PR: gh pr view NUMMER -R BESITZER/REPO --comments, Tests: gh pr checks NUMMER -R BESITZER/REPO"
 }
 alias github-beitraege='_github_beitraege'
