@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# mailman-archiv-holen: Archiv einer Mailman-2-Liste herunterladen, auch private Archive.
+# Lizenz: GPL-3.0-or-later
+set -euo pipefail
+
+hilfe() {
+cat <<'EOF'
+mailman-archiv-holen: Archiv einer Mailman-2-Liste herunterladen, lesbar mit mbox-suche.
+
+Aufruf:
+  mailman-archiv-holen [-a] ARCHIV-URL ZIELORDNER [BENUTZER]
+
+ARCHIV-URL ist die Übersichtsseite des Archivs, öffentlich (.../pipermail/LISTE/)
+oder privat (.../mailman/private/LISTE/). Mit BENUTZER (Mailadresse des Abos)
+wird angemeldet. Das Passwort wird verdeckt abgefragt, nicht auf der
+Befehlszeile übergeben und nirgends gespeichert.
+
+Geladen werden alle verlinkten .txt.gz-Dateien, entpackt als .txt nach ZIELORDNER.
+Vorhandene Dateien werden übersprungen, außer der neuesten, die noch wächst.
+  -a   alle Dateien neu laden
+EOF
+}
+
+alle=0
+case "${1:-}" in
+  -h|--help|"") hilfe; exit 0 ;;
+  -a) alle=1; shift ;;
+esac
+[ $# -ge 2 ] || { hilfe; exit 1; }
+
+url="${1%/}/"
+ziel="$2"
+benutzer="${3:-}"
+mkdir -p "$ziel"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+jar="$tmp/cookies"
+touch "$jar"
+
+if [ -n "$benutzer" ]; then
+  read -rsp "Listenpasswort für $benutzer: " pw; echo
+  printf '%s' "$pw" | curl -fsSL -c "$jar" -b "$jar" \
+    --data-urlencode "username=$benutzer" --data-urlencode "password@-" \
+    -d "submit=Let me in..." "$url" -o "$tmp/index.html"
+  unset pw
+else
+  curl -fsSL "$url" -o "$tmp/index.html"
+fi
+
+dateien=$(grep -o 'href="[^"]*\.txt\.gz"' "$tmp/index.html" | sed 's/^href="//; s/"$//' | awk '!s[$0]++')
+if [ -z "$dateien" ]; then
+  echo "Keine Archivdateien gefunden. Stimmen Adresse und Passwort?" >&2
+  exit 1
+fi
+neueste=$(printf '%s\n' "$dateien" | head -n 1)
+
+n=0
+for d in $dateien; do
+  name="${d##*/}"
+  txt="$ziel/${name%.gz}"
+  if [ "$alle" -eq 0 ] && [ -s "$txt" ] && [ "$d" != "$neueste" ]; then
+    continue
+  fi
+  case "$d" in http*) quelle="$d" ;; *) quelle="$url$d" ;; esac
+  curl -fsSL -b "$jar" "$quelle" -o "$tmp/$name"
+  if gzip -t "$tmp/$name" 2>/dev/null; then
+    gunzip -c "$tmp/$name" > "$txt"
+  else
+    mv "$tmp/$name" "$txt"
+  fi
+  n=$((n + 1))
+  echo "  geladen: ${name%.gz}"
+done
+echo "$n Datei(en) geladen, im Archiv liegen jetzt $(ls "$ziel" | wc -l) Dateien: $ziel"

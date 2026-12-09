@@ -19,6 +19,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `mailregeln-abgleich` | gleicht die Filterregeln von Thunderbird (`msgFilterRules.dat`) zwischen zwei Rechnern per ssh ab. Ordnet die Konten über Benutzername und Server aus der `prefs.js` zu, zeigt Unterschiede als diff und kopiert die neuere Fassung erst nach Rückfrage, nie auf einen Rechner, auf dem Thunderbird läuft. Aufruf siehe unten | `ssh` und `scp` ohne Passwortabfrage zum anderen Rechner |
 | `kontoabruf` | holt die Umsätze des Girokontos über die PSD2-Schnittstelle von [Enable Banking](https://enablebanking.com) und schreibt sie als CSV im Format, das `kontoauswertung` liest. Die Bank liefert keinen Saldo nach jeder Buchung, deshalb setzt es am letzten Tag der vorhandenen Exporte an, prüft die Tage, die in beiden Quellen stehen, und schreibt nur, wenn am Ende ein Saldo der Bank herauskommt. Aufruf siehe unten | `python3` ab 3.9, `openssl`, ein eigenes Konto bei Enable Banking |
 | `mbox-suche` | durchsucht Mailarchive im mbox-Format, etwa die Monatsarchive einer Mailman-Liste, mit einem regulären Ausdruck in Betreff, Absender und Text. Gibt je Treffer eine Zeile, ganze Mails oder eine interaktive Liste mit Vorschau aus. Aufruf siehe unten | `python3`, für `-i` `fzf` und `less` |
+| `mailman-archiv-holen` | lädt das Archiv einer Mailman-2-Liste herunter, öffentlich oder privat mit Anmeldung, und legt die Monats- oder Quartalsdateien entpackt als `.txt` ab, lesbar mit `mbox-suche`. Das Passwort wird verdeckt abgefragt und nirgends gespeichert. Aufruf siehe unten | `curl`, `gzip` |
 | `daten-sichern` | sichert einen Datenordner verschlüsselt mit [restic](https://restic.net) auf eine zweite Platte, als täglicher Schnappschuss mit Ablaufregel, und legt die Textdateien daraus zusätzlich als ein gepacktes Archiv in einen Nextcloud-Ordner. Prüft vorher, ob die zweite Platte wirklich eingehängt ist. Aufruf siehe unten | `restic`, `zstd` |
 
 `notiz`, `vault-statistik` und `vault-pruefung` für die Arbeit mit einem Markdown-Vault sind nach [vault-assistenz](https://github.com/sozialwelten/vault-assistenz) umgezogen, dort mit der Arbeitsweise, für die sie gebaut sind.
@@ -181,6 +182,21 @@ Für eine Recherche über viele Jahre empfiehlt sich diese Reihenfolge: zuerst `
 Im interaktiven Modus öffnet Enter oder ein Doppelklick die Mail in `less`, `q` führt zurück zur Liste, Esc beendet. Tippen in der Liste filtert die Treffer weiter. Die Fundstellen sind in Vorschau und `less` markiert. Sollen zwei Begriffe irgendwo in derselben Mail stehen, hilft `(?s)` am Anfang des Ausdrucks: `'(?s)kinder.*antrag|antrag.*kinder'`.
 
 Mailman liefert die gepackten Monatsarchive (`.txt.gz`) je nach Server schon entpackt aus. Dann genügt es, sie als `.txt` zu speichern.
+
+Laden lässt sich ein solches Archiv mit `mailman-archiv-holen`, siehe unten.
+
+## mailman-archiv-holen
+
+    mailman-archiv-holen [-a] ARCHIV-URL ZIELORDNER [BENUTZER]
+
+ARCHIV-URL ist die Übersichtsseite des Archivs, bei öffentlichen Listen `.../pipermail/LISTE/`, bei privaten `.../mailman/private/LISTE/`. Mit BENUTZER, der Mailadresse des Abos, meldet sich das Werkzeug an. Das Passwort fragt es verdeckt ab und gibt es über die Standardeingabe an `curl` weiter, damit es weder in der Befehlszeile noch in der Prozessliste steht. Gespeichert wird es nicht, die Anmeldung gilt nur für den Lauf.
+
+Geladen werden alle verlinkten `.txt.gz`-Dateien, Monatsarchive wie `2024-March.txt.gz` ebenso wie Quartalsarchive wie `2026q4.txt.gz`. Sie landen entpackt als `.txt` in ZIELORDNER. Liefert der Server sie schon entpackt, werden sie unverändert übernommen. Vorhandene Dateien überspringt das Werkzeug, außer der neuesten, weil sie noch wächst. `-a` lädt alle neu.
+
+Mit zwei Aliasen wird daraus ein Paar je Liste:
+
+    alias liste-holen='mailman-archiv-holen https://mailman.example.org/mailman/private/liste/ ~/archiv/liste ich@example.org'
+    alias liste-suche='mbox-suche -o ~/archiv/liste'
 
 ## daten-sichern
 
