@@ -1,0 +1,26 @@
+# Listenverzeichnis für mailman-suche.
+# Kopie ablegen unter ~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml
+# oder einen anderen Ort in der Umgebungsvariable MAILMAN_LISTEN angeben.
+#
+# Je Liste ein Abschnitt. Der Abschnittsname ist der Kurzname für den Aufruf,
+# etwa: mailman-suche beispiel -i suchbegriff
+#
+#   ordner    Ordner mit den Archivdateien (*.txt oder *.mbox), Pflicht
+#   freigabe  "chat": darf im Chat mit einer Assistenz ausgewertet werden
+#             "lokal": nur lokal auswerten (Standard, wenn die Angabe fehlt)
+#   archiv    Übersichtsseite des Archivs für mailman-archiv-holen, freiwillig
+#   benutzer  Mailadresse des Abos bei privaten Archiven, freiwillig
+#   name      ausgeschriebener Name der Liste, freiwillig
+
+[beispiel]
+name = "Beispielliste"
+ordner = "~/archiv/beispiel"
+freigabe = "lokal"
+archiv = "https://lists.example.org/pipermail/beispiel/"
+
+[intern]
+name = "Interne Beispielliste"
+ordner = "~/archiv/intern"
+freigabe = "lokal"
+archiv = "https://lists.example.org/mailman/private/intern/"
+benutzer = "ich@example.org"

@@ -2,10 +2,13 @@
 """mbox-suche: Mailarchive im mbox-Format durchsuchen, auf Wunsch interaktiv mit fzf.
 
 Aufruf:
-  mbox-suche [-o ORDNER] [-r] [-v [--ohne-zitate] | -k N | -b | -i] BEGRIFF [PRÄFIX]
+  mbox-suche [-o [NAME=]ORDNER ...] [-r] [-v [--ohne-zitate] | -k N | -b | -i] BEGRIFF [PRÄFIX]
 
 ORDNER enthält die Archivdateien (*.txt oder *.mbox), etwa Mailman-Monatsarchive
 wie 2024-March.txt. Ohne -o gilt die Umgebungsvariable MBOX_ARCHIV.
+-o darf mehrfach stehen. Dann werden alle Ordner gemeinsam durchsucht, nach Monat
+sortiert, und jeder Treffer trägt den Namen seines Ordners in eckigen Klammern,
+etwa [circle]. Mit NAME=ORDNER lässt sich dieser Name selbst festlegen.
 BEGRIFF ist ein regulärer Ausdruck ohne Unterscheidung von Groß- und Kleinschreibung.
 Er wird in Betreff, Absender und Text gesucht. PRÄFIX grenzt die Dateien ein,
 etwa 2019 oder 2019-March.
@@ -76,20 +79,40 @@ def sortierschluessel(d):
     return (stamm, 0, stamm)
 
 
-def dateien(ordner, praefix):
-    alle = glob.glob(os.path.join(ordner, praefix + '*'))
-    return sorted((d for d in alle if os.path.isfile(d) and d.endswith(('.txt', '.mbox'))),
-                  key=sortierschluessel)
+def ordnername(ordner):
+    """Name für die Kennzeichnung: Ordnername ohne Endung -archiv."""
+    name = os.path.basename(os.path.normpath(ordner))
+    return name[:-len('-archiv')] if name.endswith('-archiv') and len(name) > 7 else name
 
 
-def treffer(ordner, muster, praefix):
-    for datei in dateien(ordner, praefix):
+def ordner_lesen(angabe):
+    """NAME=ORDNER oder ORDNER. Ein = zählt nur, wenn davor kein / steht."""
+    name, trenner, rest = angabe.partition('=')
+    if trenner and name and '/' not in name and not name.startswith('~'):
+        return name, os.path.expanduser(rest)
+    pfad = os.path.expanduser(angabe)
+    return ordnername(pfad), pfad
+
+
+def dateien(ordner_liste, praefix):
+    """Alle Archivdateien aller Ordner als (Name, Datei), nach Monat sortiert."""
+    alle = []
+    for name, ordner in ordner_liste:
+        for d in glob.glob(os.path.join(ordner, praefix + '*')):
+            if os.path.isfile(d) and d.endswith(('.txt', '.mbox')):
+                alle.append((name, d))
+    reihenfolge = {name: i for i, (name, _) in enumerate(ordner_liste)}
+    return sorted(alle, key=lambda e: (sortierschluessel(e[1]), reihenfolge[e[0]]))
+
+
+def treffer(ordner_liste, muster, praefix):
+    for name_ordner, datei in dateien(ordner_liste, praefix):
         box = mailbox.mbox(datei, create=False)
         for schluessel, m in box.iteritems():
             datum, name, adresse, betreff = kopf(m, datei)
             inhalt = text(m)
             if muster.search(betreff) or muster.search(name + ' ' + adresse) or muster.search(inhalt):
-                yield datei, schluessel, datum, name, betreff, inhalt
+                yield name_ordner, datei, schluessel, datum, name, betreff, inhalt
 
 
 def markieren(zeile, muster):
@@ -104,7 +127,7 @@ def zeige(datei, schluessel, muster):
     print(f'Datum:   {datum}')
     print(f'Von:     {name} <{adresse}>' if adresse and adresse != name else f'Von:     {name}')
     print(f'Betreff: {markieren(betreff, muster)}')
-    print(f'Datei:   {os.path.basename(datei)}')
+    print(f'Datei:   {ordnername(os.path.dirname(datei))}/{os.path.basename(datei)}')
     print('-' * 72)
     for zeile in text(m).strip().splitlines():
         print(markieren(zeile, muster))
@@ -133,19 +156,22 @@ def grundbetreff(betreff):
     return re.sub(r'^((re|aw|wg|fwd?|antw)\s*:\s*|\[[^\]]+\]\s*)+', '', betreff, flags=re.I).strip()
 
 
-def sortiert(ordner, muster, praefix, neu_zuerst):
-    if not neu_zuerst:
-        return treffer(ordner, muster, praefix)
-    liste = list(treffer(ordner, muster, praefix))
-    liste.reverse()
+def sortiert(ordner_liste, muster, praefix, neu_zuerst):
+    if len(ordner_liste) == 1 and not neu_zuerst:
+        return treffer(ordner_liste, muster, praefix)
+    liste = list(treffer(ordner_liste, muster, praefix))
+    if len(ordner_liste) > 1:
+        liste.sort(key=lambda t: t[3])  # mehrere Listen: nach Datum der Mail mischen
+    if neu_zuerst:
+        liste.reverse()
     return liste
 
 
-def interaktiv(ordner, muster, quelle, praefix, neu_zuerst):
+def interaktiv(ordner_liste, muster, quelle, praefix, neu_zuerst, marke):
     if not shutil.which('fzf'):
         sys.exit('fzf ist nicht installiert: sudo apt install fzf')
-    zeilen = [f'{d}\t{k}\t{datum} | {name} | {betreff}'
-              for d, k, datum, name, betreff, _ in sortiert(ordner, muster, praefix, neu_zuerst)]
+    zeilen = [f'{d}\t{k}\t{marke(n)}{datum} | {name} | {betreff}'
+              for n, d, k, datum, name, betreff, _ in sortiert(ordner_liste, muster, praefix, neu_zuerst)]
     if not zeilen:
         print('0 Treffer')
         return
@@ -169,13 +195,13 @@ def main():
         quelle = os.environ.get('MBOX_SUCHE_MUSTER')
         zeige(args[1], args[2], re.compile(quelle, re.I) if quelle else None)
         return
-    ordner = os.environ.get('MBOX_ARCHIV', '')
+    angaben = []
     voll = inter = neu_zuerst = betreffe = zitate_weg = False
     umgebung = None
     while args and args[0].startswith('-'):
         schalter = args.pop(0)
         if schalter == '-o' and args:
-            ordner = args.pop(0)
+            angaben.append(args.pop(0))
         elif schalter == '-v':
             voll = True
         elif schalter == '-i':
@@ -194,27 +220,37 @@ def main():
         else:
             sys.exit(f'Unbekannte Option: {schalter}')
     if not args:
-        sys.exit('Aufruf: mbox-suche [-o ORDNER] [-r] [-v [--ohne-zitate] | -k N | -b | -i] BEGRIFF [PRÄFIX]')
-    ordner = os.path.expanduser(ordner)
-    if not os.path.isdir(ordner):
-        sys.exit(f'Kein Archivordner: {ordner or "(MBOX_ARCHIV nicht gesetzt)"}')
+        sys.exit('Aufruf: mbox-suche [-o [NAME=]ORDNER ...] [-r] [-v [--ohne-zitate] | -k N | -b | -i] BEGRIFF [PRÄFIX]')
+    if not angaben:
+        angaben = [os.environ.get('MBOX_ARCHIV', '')]
+    ordner_liste = []
+    for angabe in angaben:
+        name, ordner = ordner_lesen(angabe)
+        if not os.path.isdir(ordner):
+            sys.exit(f'Kein Archivordner: {ordner or "(MBOX_ARCHIV nicht gesetzt)"}')
+        ordner_liste.append((name, ordner))
+    mehrere = len(ordner_liste) > 1
+
+    def marke(n):
+        return f'[{n}] ' if mehrere else ''
+
     quelle, praefix = args[0], (args[1] if len(args) > 1 else '')
     muster = re.compile(quelle, re.I)
     if inter:
-        interaktiv(ordner, muster, quelle, praefix, neu_zuerst)
+        interaktiv(ordner_liste, muster, quelle, praefix, neu_zuerst, marke)
         return
     anzahl = 0
     gesehen = set()
     try:
-        for datei, _, datum, name, betreff, inhalt in sortiert(ordner, muster, praefix, neu_zuerst):
+        for n, datei, _, datum, name, betreff, inhalt in sortiert(ordner_liste, muster, praefix, neu_zuerst):
             anzahl += 1
             if betreffe:
                 grund = grundbetreff(betreff)
-                if grund.lower() not in gesehen:
-                    gesehen.add(grund.lower())
-                    print(f'{datum} | {grund}')
+                if (n, grund.lower()) not in gesehen:
+                    gesehen.add((n, grund.lower()))
+                    print(f'{marke(n)}{datum} | {grund}')
                 continue
-            print(f'{datum} | {name} | {betreff}')
+            print(f'{marke(n)}{datum} | {name} | {betreff}')
             if voll:
                 zeilen = inhalt.strip().splitlines()
                 print('\n'.join(ohne_zitate(zeilen) if zitate_weg else zeilen))

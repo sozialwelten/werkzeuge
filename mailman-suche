@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""mailman-suche: abonnierte Mailinglisten einzeln oder gemeinsam durchsuchen.
+
+Aufruf:
+  mailman-suche                                   Übersicht aller Listen
+  mailman-suche [--chat] LISTE[,LISTE...]|alle [mbox-suche-Optionen] BEGRIFF [PRÄFIX]
+
+Die Listen stehen in mailman-listen.toml (Ort: Umgebungsvariable MAILMAN_LISTEN,
+sonst ~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml).
+Die Suche selbst übernimmt mbox-suche, alle seine Optionen gelten unverändert:
+-r, -v, --ohne-zitate, -k N, -b, -i. Bei mehreren Listen trägt jeder Treffer
+den Listennamen, etwa [circle].
+
+  --chat   nur Listen mit freigabe = "chat" durchsuchen
+  -h       diese Hilfe; ausführlich: man mailman-suche
+"""
+import glob
+import os
+import subprocess
+import sys
+import tomllib
+
+STANDARD = '~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml'
+FREIGABEN = ('chat', 'lokal')
+
+
+def verzeichnis_laden():
+    pfad = os.path.expanduser(os.environ.get('MAILMAN_LISTEN', STANDARD))
+    if not os.path.isfile(pfad):
+        sys.exit(f'Listenverzeichnis fehlt: {pfad}\n'
+                 'Vorlage: mailman-listen.beispiel.toml im Repo werkzeuge')
+    try:
+        with open(pfad, 'rb') as f:
+            daten = tomllib.load(f)
+    except tomllib.TOMLDecodeError as fehler:
+        sys.exit(f'Listenverzeichnis nicht lesbar: {pfad}\n{fehler}')
+    listen = {}
+    for kurz, eintrag in daten.items():
+        if not isinstance(eintrag, dict) or 'ordner' not in eintrag:
+            sys.exit(f'Liste [{kurz}] in {pfad}: Angabe ordner fehlt')
+        freigabe = eintrag.get('freigabe', 'lokal')
+        if freigabe not in FREIGABEN:
+            sys.exit(f'Liste [{kurz}] in {pfad}: freigabe muss "chat" oder "lokal" sein, nicht "{freigabe}"')
+        listen[kurz] = dict(eintrag, freigabe=freigabe, ordner=os.path.expanduser(eintrag['ordner']))
+    return pfad, listen
+
+
+MONATE = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+          'August', 'September', 'October', 'November', 'December']
+
+
+def monatsschluessel(d):
+    """Wie in mbox-suche: 2024-March nach Jahr und Monat, sonst nach Namen."""
+    stamm = os.path.splitext(os.path.basename(d))[0]
+    jahr, _, monat = stamm.partition('-')
+    if jahr.isdigit() and monat in MONATE:
+        return (jahr, MONATE.index(monat), stamm)
+    return (stamm, 0, stamm)
+
+
+def archivdateien(ordner):
+    return [d for d in glob.glob(os.path.join(ordner, '*')) if d.endswith(('.txt', '.mbox'))]
+
+
+def uebersicht(pfad, listen):
+    if not listen:
+        print(f'Keine Listen eingetragen in {pfad}')
+        return
+    breite = max(len(k) for k in listen)
+    print(f'{"Liste":<{breite}}  Freigabe  Dateien  Jüngste Datei')
+    for kurz, e in listen.items():
+        if not os.path.isdir(e['ordner']):
+            print(f'{kurz:<{breite}}  {e["freigabe"]:<8}  Ordner fehlt: {e["ordner"]}')
+            continue
+        dateien = archivdateien(e['ordner'])
+        juengste = os.path.basename(max(dateien, key=monatsschluessel)) if dateien else '-'
+        print(f'{kurz:<{breite}}  {e["freigabe"]:<8}  {len(dateien):>7}  {juengste}')
+    print(f'\nVerzeichnis: {pfad}')
+
+
+def auswahl(angabe, listen, nur_chat):
+    if angabe == 'alle':
+        namen = list(listen)
+    else:
+        namen = [n for n in angabe.split(',') if n]
+        unbekannt = [n for n in namen if n not in listen]
+        if unbekannt:
+            sys.exit(f'Unbekannte Liste: {", ".join(unbekannt)}\nBekannt: {", ".join(listen)}')
+    if nur_chat:
+        weg = [n for n in namen if listen[n]['freigabe'] != 'chat']
+        namen = [n for n in namen if listen[n]['freigabe'] == 'chat']
+        if weg:
+            print(f'Ohne Freigabe für den Chat ausgelassen: {", ".join(weg)}', file=sys.stderr)
+    fehlend = [n for n in namen if not os.path.isdir(listen[n]['ordner'])]
+    if fehlend:
+        namen = [n for n in namen if n not in fehlend]
+        print(f'Archivordner fehlt, ausgelassen: {", ".join(fehlend)}', file=sys.stderr)
+    if not namen:
+        sys.exit('Keine Liste zu durchsuchen.')
+    return namen
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] in (['-h'], ['--help']):
+        print(__doc__.strip())
+        return
+    pfad, listen = verzeichnis_laden()
+    nur_chat = False
+    if args[:1] == ['--chat']:
+        nur_chat = True
+        args.pop(0)
+    if not args:
+        uebersicht(pfad, listen)
+        return
+    namen = auswahl(args.pop(0), listen, nur_chat)
+    mbox_suche = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'mbox-suche')
+    befehl = [sys.executable, mbox_suche]
+    for n in namen:
+        befehl += ['-o', f'{n}={listen[n]["ordner"]}']
+    ergebnis = subprocess.run(befehl + args)
+    lokal = [n for n in namen if listen[n]['freigabe'] == 'lokal']
+    if lokal and '-h' not in args and '--help' not in args:
+        print(f'Nur lokal auswerten, nicht in den Chat: {", ".join(lokal)}', file=sys.stderr)
+    sys.exit(ergebnis.returncode)
+
+
+if __name__ == '__main__':
+    main()

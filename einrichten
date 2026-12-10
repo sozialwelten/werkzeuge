@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Setzt für alle ausführbaren Werkzeuge in diesem Ordner einen Verweis in ~/bin.
 # Echte Dateien gleichen Namens in ~/bin werden nicht überschrieben.
+# Verlinkt die Manpages aus man/ nach ~/.local/share/man.
 # Kopiert außerdem die systemd-Einheiten aus systemd/ nach ~/.config/systemd/user
 # und schaltet die Timer ein.
 cd "$(dirname "$0")" || exit 1
@@ -17,6 +18,21 @@ for f in *; do
         echo "Übersprungen, in ~/bin liegt schon eine echte Datei: $f"
     fi
 done
+
+# Manpages: man/NAME.N wird als Verweis nach ~/.local/share/man/manN gelegt,
+# der Abschnitt N kommt aus der Endung. Änderungen im Repo gelten sofort.
+if [ -d man ]; then
+    for m in man/*.[1-9]; do
+        [ -f "$m" ] || continue
+        abschnitt="${m##*.}"
+        mkdir -p "$HOME/.local/share/man/man$abschnitt"
+        ziel="$HOME/.local/share/man/man$abschnitt/$(basename "$m")"
+        if [ "$(readlink "$ziel")" != "$PWD/$m" ]; then
+            ln -sfn "$PWD/$m" "$ziel"
+            echo "Manpage verknüpft: $m"
+        fi
+    done
+fi
 
 # systemd-Einheiten des Benutzers. Kopiert statt verlinkt, das vermeidet die
 # Eigenheiten verlinkter Einheiten. Nach Änderungen im Repo erneut ausführen.

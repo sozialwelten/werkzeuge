@@ -1,0 +1,245 @@
+.TH MAILMAN-SUCHE 1 "Dezember 2026" "werkzeuge" "Eigene Werkzeuge"
+.nh
+.SH NAME
+mailman-suche \- abonnierte Mailinglisten einzeln oder gemeinsam durchsuchen
+.SH ÜBERSICHT
+.B mailman-suche
+.br
+.B mailman-suche
+.RB [ \-\-chat ]
+.IR LISTE [, LISTE ...]
+|
+.B alle
+.RB [ \-r ]
+.RB [ \-v " [" \-\-ohne\-zitate "] | " \-k
+.IR N " | "
+.BR \-b " | " \-i ]
+.I BEGRIFF
+.RI [ PRÄFIX ]
+.SH BESCHREIBUNG
+.B mailman-suche
+durchsucht die Archive von Mailinglisten, die im Listenverzeichnis
+.I mailman-listen.toml
+eingetragen sind. Eine Liste wird über ihren Kurznamen angesprochen, etwa
+.BR circle .
+Mehrere Listen werden mit Komma getrennt angegeben,
+.B alle
+steht für jede eingetragene Liste.
+.PP
+Die eigentliche Suche übernimmt
+.B mbox-suche
+aus demselben Repo (Kurzhilfe:
+.BR "mbox-suche \-h" ).
+Alle seine Optionen gelten unverändert.
+.B mailman-suche
+kennt nur zusätzlich die Listen, ihre Archivordner und ihre Freigabe.
+.PP
+Werden mehrere Listen durchsucht, stehen die Treffer gemischt nach dem Datum
+der Mail, und jeder Treffer beginnt mit dem Kurznamen seiner Liste in eckigen
+Klammern, etwa
+.BR [afra] .
+So lassen sich Personen, Themen und Debatten über mehrere Gemeinschaften
+hinweg verfolgen.
+.PP
+Ohne Argumente zeigt
+.B mailman-suche
+eine Übersicht: jede Liste mit Freigabe, Anzahl der Archivdateien und jüngster
+Datei. Fehlt ein Archivordner, steht das dort.
+.SH ARGUMENTE
+.TP
+.IR LISTE [, LISTE ...]
+Kurzname einer Liste aus dem Listenverzeichnis, mehrere mit Komma ohne
+Leerzeichen, etwa
+.BR circle,afra .
+.TP
+.B alle
+Alle eingetragenen Listen. Listen, deren Archivordner fehlt, werden mit
+einem Hinweis ausgelassen.
+.TP
+.I BEGRIFF
+Regulärer Ausdruck ohne Unterscheidung von Groß- und Kleinschreibung. Gesucht
+wird in Betreff, Absender (Name und Adresse) und Text. Beispiele:
+.B kinder
+findet auch Kindern und Kinderzimmer,
+.B \(aqkinder|familie\(aq
+findet beides,
+.B \(aq\ebkasse\eb\(aq
+nur das ganze Wort. Ausdrücke mit Sonderzeichen in einfache
+Anführungszeichen setzen.
+.TP
+.I PRÄFIX
+Grenzt die Archivdateien über den Anfang ihres Namens ein, etwa
+.B 2026
+für ein Jahr oder
+.B 2026-November
+für einen Monat. Gilt für alle gewählten Listen.
+.SH OPTIONEN
+.TP
+.B \-\-chat
+Nur Listen mit
+.B freigabe = \(dqchat\(dq
+durchsuchen. Ausgelassene Listen werden genannt. Muss direkt nach
+.B mailman-suche
+stehen, vor dem Listennamen.
+.TP
+.B \-r
+Neueste Treffer zuerst statt chronologisch.
+.TP
+.B \-v
+Ganze Mails ausgeben statt einer Zeile je Treffer.
+.TP
+.B \-\-ohne\-zitate
+Zusammen mit
+.BR \-v :
+Zeilen weglassen, die mit
+.B >
+beginnen, also zitierte Teile früherer Mails.
+.TP
+.BI \-k " N"
+Alle Fundstellen je Mail mit
+.I N
+Zeilen Umgebung davor und danach, ohne Zitate. Lücken zwischen Fundstellen
+stehen als
+.BR [...] .
+.TP
+.B \-b
+Überblick: nur Datum und Betreff, jeder Betreff je Liste nur einmal. Präfixe
+wie Re:, AW: oder [circle] werden dabei entfernt. Gut, um zu sehen, in welchen
+Debatten ein Begriff vorkam.
+.TP
+.B \-i
+Interaktiv: Trefferliste in
+.BR fzf (1)
+mit Vorschau der Mail rechts. In der Liste lässt sich weiter tippen, um
+zu filtern. Enter oder Doppelklick öffnet die Mail in
+.BR less (1),
+.B q
+führt zurück zur Liste, Esc beendet.
+.TP
+.BR \-h ", " \-\-help
+Kurzhilfe.
+.PP
+Ohne
+.BR \-v ,
+.B \-k
+oder
+.B \-b
+gibt es je Treffer eine Kopfzeile (Datum | Absender | Betreff) und darunter
+die erste passende Zeile, die kein Zitat ist.
+.PP
+Die Optionen stehen nach dem Listennamen und vor dem Begriff. Mehrere lassen
+sich kombinieren, etwa
+.B \-r \-b
+oder
+.BR "\-r \-i" .
+.SH FREIGABE
+Jede Liste hat im Listenverzeichnis eine Freigabe.
+.B chat
+heißt: Ergebnisse dürfen in einen Chat mit einer Assistenz.
+.B lokal
+heißt: nur lokal auswerten. Das ist der Standard, wenn die Angabe fehlt.
+Die Regel dahinter steht im Vault in der Notiz
+.IR Einstieg .
+.PP
+Wird eine Liste mit Freigabe
+.B lokal
+durchsucht, nennt
+.B mailman-suche
+sie am Ende der Ausgabe auf der Fehlerausgabe mit dem Hinweis
+.IR "Nur lokal auswerten, nicht in den Chat" .
+Mit
+.B \-\-chat
+werden solche Listen gar nicht erst durchsucht.
+.SH LISTENVERZEICHNIS
+Eine TOML-Datei mit einem Abschnitt je Liste. Der Abschnittsname ist der
+Kurzname.
+.PP
+.nf
+.RS
+[circle]
+name = "c-base planungs team"
+ordner = "~/Nextcloud/.../Chaos/c-base/circle-archiv"
+freigabe = "chat"
+archiv = "https://.../mailman/private/circle/"
+benutzer = "ich@example.org"
+.RE
+.fi
+.TP
+.B ordner
+Ordner mit den Archivdateien
+.RB ( *.txt " oder " *.mbox ),
+etwa Mailman-Monatsarchive wie
+.IR 2026-November.txt .
+Pflicht.
+.B ~
+wird aufgelöst.
+.TP
+.B freigabe
+.B \(dqchat\(dq
+oder
+.BR \(dqlokal\(dq .
+Standard ist
+.BR lokal .
+.TP
+.B name
+Ausgeschriebener Name, nur zur Information.
+.TP
+.BR archiv ", " benutzer
+Übersichtsseite des Archivs und Abo-Adresse für
+.BR mailman-archiv-holen ,
+nur zur Information.
+.PP
+Eine Vorlage liegt im Repo als
+.IR mailman-listen.beispiel.toml .
+.SH BEISPIELE
+.TP
+.B mailman-suche
+Übersicht aller Listen.
+.TP
+.B mailman-suche circle kinder
+Alle circle-Mails, in denen kinder vorkommt, je eine Zeile.
+.TP
+.B mailman-suche circle \-i kinder
+Dasselbe interaktiv mit Vorschau.
+.TP
+.B mailman-suche alle \-b kasse
+In welchen Debatten aller Listen ging es um die Kasse?
+.TP
+.B mailman-suche alle \-r \-i \(aqute|obertreis\(aq
+Alles von oder über eine Person, über alle Listen, neueste zuerst.
+.TP
+.B mailman-suche circle,afra \-k 2 spende 2026
+Alle Fundstellen zu Spenden aus 2026 in zwei Listen, mit zwei Zeilen Umgebung.
+.TP
+.B mailman-suche \-\-chat alle \-b fediday
+Nur freigegebene Listen, etwa für eine Auswertung im Chat.
+.TP
+.B mailman-suche afra \-v \-\-ohne\-zitate werkstatt > ~/Downloads/werkstatt.txt
+Ganze Mails ohne Zitate in eine Datei schreiben.
+.SH DATEIEN
+.TP
+.I ~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml
+Listenverzeichnis. Liegt in der Nextcloud und ist dadurch auf allen Rechnern
+gleich.
+.SH UMGEBUNG
+.TP
+.B MAILMAN_LISTEN
+Anderer Ort für das Listenverzeichnis.
+.SH RÜCKGABEWERT
+0 nach einer Suche, auch ohne Treffer. 1 bei unbekannter Liste, fehlendem
+oder fehlerhaftem Listenverzeichnis oder wenn keine Liste übrig bleibt.
+.SH SIEHE AUCH
+.BR mbox-suche ,
+.BR mailman-archiv-holen ,
+.BR fzf (1),
+.BR less (1)
+.PP
+Die Aliase
+.B circle-suche
+und
+.B afra-suche
+rufen
+.B mailman-suche circle
+und
+.B mailman-suche afra
+auf.

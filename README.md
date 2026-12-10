@@ -20,6 +20,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `kontoabruf` | holt die Umsätze des Girokontos über die PSD2-Schnittstelle von [Enable Banking](https://enablebanking.com) und schreibt sie als CSV im Format, das `kontoauswertung` liest. Die Bank liefert keinen Saldo nach jeder Buchung, deshalb setzt es am letzten Tag der vorhandenen Exporte an, prüft die Tage, die in beiden Quellen stehen, und schreibt nur, wenn am Ende ein Saldo der Bank herauskommt. Aufruf siehe unten | `python3` ab 3.9, `openssl`, ein eigenes Konto bei Enable Banking |
 | `mbox-suche` | durchsucht Mailarchive im mbox-Format, etwa die Monatsarchive einer Mailman-Liste, mit einem regulären Ausdruck in Betreff, Absender und Text. Gibt je Treffer eine Zeile, ganze Mails oder eine interaktive Liste mit Vorschau aus. Aufruf siehe unten | `python3`, für `-i` `fzf` und `less` |
 | `mailman-archiv-holen` | lädt das Archiv einer Mailman-2-Liste herunter, öffentlich oder privat mit Anmeldung, und legt die Monats- oder Quartalsdateien entpackt als `.txt` ab, lesbar mit `mbox-suche`. Das Passwort wird verdeckt abgefragt und nirgends gespeichert. Aufruf siehe unten | `curl`, `gzip` |
+| `mailman-suche` | durchsucht abonnierte Mailinglisten einzeln oder gemeinsam über `mbox-suche`. Kennt Listen, Archivordner und Freigabe aus `mailman-listen.toml`, kennzeichnet Treffer mit dem Listennamen. Ausführlich in `man mailman-suche` | `python3` ab 3.11, für `-i` `fzf` und `less` |
 | `daten-sichern` | sichert einen Datenordner verschlüsselt mit [restic](https://restic.net) auf eine zweite Platte, als täglicher Schnappschuss mit Ablaufregel, und legt die Textdateien daraus zusätzlich als ein gepacktes Archiv in einen Nextcloud-Ordner. Prüft vorher, ob die zweite Platte wirklich eingehängt ist. Aufruf siehe unten | `restic`, `zstd` |
 
 `notiz`, `vault-statistik` und `vault-pruefung` für die Arbeit mit einem Markdown-Vault sind nach [vault-assistenz](https://github.com/sozialwelten/vault-assistenz) umgezogen, dort mit der Arbeitsweise, für die sie gebaut sind.
@@ -175,6 +176,7 @@ mbox-suche -o ~/archiv -r -i kinder    # dieselbe Liste, neueste zuerst (-r gilt
 mbox-suche -o ~/archiv -b kinder       # Überblick: Datum und Betreff, jeder Betreff nur einmal
 mbox-suche -o ~/archiv -k 3 kinder     # alle Fundstellen je Mail mit drei Zeilen Umgebung, ohne Zitate
 mbox-suche -o ~/archiv -v --ohne-zitate kinder > ~/Downloads/kinder.txt   # ganze Mails ohne zitierte Zeilen
+mbox-suche -o circle=~/archiv/circle -o afra=~/archiv/afra kinder   # mehrere Ordner gemeinsam, nach Datum gemischt, Treffer mit [circle] oder [afra]
 ```
 
 Für eine Recherche über viele Jahre empfiehlt sich diese Reihenfolge: zuerst `-b` mit einem breiten Ausdruck, um zu sehen, welche Themen und Protokolle es gibt. Dann `-k` mit kleinem Fenster für alle Fundstellen und zuletzt `-k` mit großem Fenster und engerem Ausdruck oder Präfix für einzelne Protokolle. Zitierte Zeilen lassen `-k` und `--ohne-zitate` weg, damit jede Aussage nur einmal und bei ihrer Urheberin erscheint. `-b` fasst Betreffe zusammen, die sich nur durch `Re:`, `AW:`, `WG:`, `Fwd:` oder ein Listenkürzel in eckigen Klammern unterscheiden.
@@ -184,6 +186,20 @@ Im interaktiven Modus öffnet Enter oder ein Doppelklick die Mail in `less`, `q`
 Mailman liefert die gepackten Monatsarchive (`.txt.gz`) je nach Server schon entpackt aus. Dann genügt es, sie als `.txt` zu speichern.
 
 Laden lässt sich ein solches Archiv mit `mailman-archiv-holen`, siehe unten.
+
+## mailman-suche
+
+Durchsucht Mailinglisten, die in einem Listenverzeichnis eingetragen sind, einzeln, zu mehreren oder alle gemeinsam. Die Suche selbst macht `mbox-suche`, alle seine Optionen gelten. Bei mehreren Listen stehen die Treffer nach Datum gemischt und tragen den Listennamen. Jede Liste hat eine Freigabe, `chat` oder `lokal`, die festhält, ob ihre Inhalte mit einer Assistenz ausgewertet werden dürfen. Listen mit `lokal` nennt das Werkzeug nach jeder Suche, mit `--chat` werden sie ausgelassen.
+
+```sh
+mailman-suche                          # Übersicht: Listen, Freigabe, Archivdateien, jüngste Datei
+mailman-suche circle -i kinder         # eine Liste, interaktiv
+mailman-suche circle,afra -b kasse     # zwei Listen, Überblick der Betreffe
+mailman-suche alle -r -k 2 spende      # alle Listen, neueste zuerst, Fundstellen mit Umgebung
+mailman-suche --chat alle -b fediday   # nur freigegebene Listen
+```
+
+Das Listenverzeichnis ist eine TOML-Datei, Vorlage `mailman-listen.beispiel.toml`. Standardort ist `~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml`, ein anderer lässt sich mit `MAILMAN_LISTEN` setzen. Alle Optionen, das Format und weitere Beispiele stehen in der Manpage `man/mailman-suche.1`, die `einrichten` nach `~/.local/share/man/man1` verlinkt.
 
 ## mailman-archiv-holen
 
@@ -275,4 +291,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
 - `jahresuebersicht`: GPL-3.0-or-later, die eingebetteten Symbole aus Tabler Icons von Paweł Kuna unter MIT-Lizenz (Hinweis in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `daten-sichern`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `mailman-suche`, `man/`, `daten-sichern`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
