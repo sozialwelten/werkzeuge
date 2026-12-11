@@ -1,0 +1,269 @@
+.TH KONTOABRUF 1 "Dezember 2026" "werkzeuge" "Eigene Werkzeuge"
+.nh
+.SH NAME
+kontoabruf \- Kontoumsätze über Enable Banking abrufen und als CSV für kontoauswertung schreiben
+.SH ÜBERSICHT
+.B kontoabruf anmelden
+.RB [ \-\-anwendung
+.IR APPLICATION_ID ]
+.br
+.B kontoabruf status
+.br
+.B kontoabruf rohdaten
+.RB [ \-\-seit
+.IR TT.MM.JJJJ ]
+.br
+.B kontoabruf csv
+.RB [ \-\-probe ]
+.RB [ \-\-datei
+.IR ROHDATEN.json ]
+.SH BESCHREIBUNG
+.B kontoabruf
+holt die Umsätze und Salden eines Girokontos über die PSD2-Schnittstelle von
+Enable Banking (https://enablebanking.com). PSD2 ist die zweite
+Zahlungsdiensterichtlinie der EU. Sie verpflichtet Banken, Kontoinformationsdiensten
+mit Zustimmung der kontoführenden Person Lesezugriff zu geben. Enable Banking
+vermittelt diesen Zugriff. Im kostenlosen eingeschränkten Modus lassen sich nur
+eigene Konten abrufen, die mit der eigenen Anwendung verknüpft sind.
+.PP
+Das Ergebnis ist eine CSV-Datei im Format der Santander-Exporte, die
+.B kontoauswertung
+liest. Der Abruf läuft in zwei Schritten: erst
+.B rohdaten
+holt und speichert, was die Bank liefert, dann
+.B csv
+prüft diese Daten gegen die vorhandenen Exporte und schreibt nur, wenn alles
+zusammenpasst.
+.PP
+Für jede Anfrage baut das Programm ein kurzlebiges JWT, das mit
+.BR openssl (1)
+und dem privaten Schlüssel der Anwendung signiert wird. Der Schlüssel liegt nur
+lokal und gehört in kein Repo.
+.SH BEFEHLE
+.TP
+.B anmelden
+Holt die Zustimmung bei der Bank ein. Sie gilt so lange, wie die Bank es
+erlaubt, höchstens 180 Tage. Das Programm gibt eine Adresse aus, die im
+Browser geöffnet wird. Nach Anmeldung und Bestätigung bei der Bank leitet sie
+auf die eingetragene Rücksprungadresse weiter, in der Adresszeile stehen dann
+.B state
+und
+.BR code .
+Diese ganze Adresse wird an der Eingabeaufforderung eingefügt. Danach stehen
+Sitzung, Ablaufdatum und verknüpfte Konten in
+.IR kontoabruf.json .
+.TP
+.B status
+Zeigt, ob die Sitzung gültig ist, bis wann die Zustimmung reicht und welche
+Konten verknüpft sind.
+.TP
+.B rohdaten
+Holt alle Umsätze seit einem Stichtag und die aktuellen Salden jedes
+verknüpften Kontos und speichert sie als JSON unter
+.IR ~/.local/state/kontoabruf ,
+eine Datei je Konto und Tag. Ordner und Dateien sind nur für die eigene
+Person lesbar. Ausgegeben werden Zahl und Zeitraum der Umsätze, die Felder,
+die die Bank tatsächlich befüllt, und die Salden mit ihrem Typ, siehe
+.BR SALDEN .
+.TP
+.B csv
+Liest die neuesten Rohdaten und schreibt die gebuchten Umsätze als
+.I kontoabruf_VON_BIS.csv
+in den CSV-Ordner. Vorgemerkte Umsätze bleiben draußen.
+.IP
+Die Bank liefert keinen Saldo nach jeder Buchung, das CSV-Format braucht ihn
+aber. Deshalb setzt
+.B csv
+am Schlusssaldo des letzten Tages an, den die vorhandenen Exporte enthalten,
+und rechnet Buchung für Buchung fort. Buchungen dieses letzten Tages, die
+schon in einem Export stehen, werden übersprungen.
+.IP
+Vorher wird geprüft:
+an jedem Tag, der in den Rohdaten und in den Exporten steht, ob die Beträge
+übereinstimmen und die Tagessalden aneinander anschließen; ob alle Buchungen
+des Ansatztages auch bei der Bank stehen; und am Ende, ob der errechnete
+Saldo einem der Salden der Bank gleicht. Schlägt eine Prüfung fehl, schreibt
+.B csv
+nichts und nennt unter
+.I Nicht geschrieben, weil:
+die Stelle.
+Beginnen die Rohdaten erst nach dem letzten Exporttag, fehlt der Anschluss,
+dann helfen neue Rohdaten mit früherem
+.BR \-\-seit .
+.IP
+Der Verwendungszweck wird wie bei Santander aufgebaut, etwa
+.I \(dqÜBERWEISUNG AN Name 32930 IBAN … SVWZ+Zweck\(dq
+oder
+.I \(dqSEPA-KARTENZAHLUNG 0 Händler//\(dq\c
+, damit Namen und Kategorien der Regeldatei von
+.B kontoauswertung
+weiter greifen.
+.SH OPTIONEN
+.TP
+.BI \-\-anwendung " APPLICATION_ID"
+Nur bei
+.BR anmelden :
+die Application ID aus dem Kontrollzentrum von Enable Banking. Nötig beim
+ersten Mal, danach steht sie in
+.IR kontoabruf.json .
+.TP
+.BI \-\-seit " TT.MM.JJJJ"
+Nur bei
+.BR rohdaten :
+Umsätze ab diesem Tag. Standard sind die letzten 30 Tage. Wie weit eine
+Bank zurück liefert, legt sie selbst fest.
+.TP
+.B \-\-probe
+Nur bei
+.BR csv :
+alles prüfen und das Ergebnis zeigen, mit Zielname und den ersten Zeilen,
+aber nichts schreiben.
+.TP
+.BI \-\-datei " ROHDATEN.json"
+Nur bei
+.BR csv :
+eine bestimmte Rohdatendatei statt der neuesten verwenden.
+.TP
+.BR \-h ", " \-\-help
+Kurzhilfe, auch je Befehl, etwa
+.BR "kontoabruf csv \-h" .
+.SH SALDEN
+Die Bank meldet mehrere Salden, jeden mit einem Typ aus dem Standard der
+Berlin Group, die die PSD2-Schnittstellen vieler europäischer Banken
+festlegt. Welche Typen eine Bank liefert und was genau sie hineinrechnet,
+entscheidet sie selbst. Die häufigsten:
+.TP
+.B CLBD
+closingBooked, Schlusssaldo der gebuchten Umsätze am Ende eines Tages.
+.TP
+.B ITBD
+interimBooked, gebuchter Stand im Laufe des Tages.
+.TP
+.B ITAV
+interimAvailable, verfügbarer Stand im Laufe des Tages.
+.TP
+.B XPCD
+expected, erwarteter Stand: gebuchte und vorgemerkte Umsätze zusammen.
+.TP
+.B OTHR
+other, ein Saldo eigener Art der Bank, ohne festgelegte Bedeutung.
+.PP
+Santander liefert drei Salden. Nachgerechnet im Dezember 2026 an einem
+Abruf, bei dem alle drei verschieden waren, lassen sie sich so aufschlüsseln:
+.TP
+.B ITAV
+Der gebuchte Stand. Auf ihn führt die Saldenkette der CSV-Exporte, an ihm
+prüft
+.B csv
+den errechneten Endsaldo.
+.TP
+.B XPCD
+Der Stand, wenn die vorgemerkten Umsätze gebucht sind. Liegt er unter ITAV,
+ist die Differenz die Summe der vorgemerkten Abgänge, etwa Kartenzahlungen
+oder Lastschriften, die schon angekündigt, aber noch nicht gebucht sind.
+Welche Umsätze das sind, liefert die Schnittstelle nicht, die Rohdaten
+enthalten keine vorgemerkten Umsätze.
+.TP
+.B OTHR
+XPCD plus Kreditrahmen, also der Betrag, über den sich noch verfügen lässt,
+wenn der Dispo voll genutzt wird. Kein Geld, das noch eingeht.
+.PP
+Für den Kontostand gilt ITAV, für die Planung der nächsten Tage XPCD.
+.SH REGELMÄSSIGER LAUF
+Den ganzen Ablauf fasst die Funktion
+.B _konto_aktualisieren
+zusammen, aufgerufen über den Alias
+.BR konto-aktualisieren .
+Sie steht in der persönlichen Alias-Datei
+.I bash_aliases_gemeinsam
+in der Nextcloud und ruft nacheinander
+.BR "kontoabruf rohdaten" ,
+.B kontoabruf csv
+und den Bericht von
+.B kontoauswertung
+über
+.B _kontobericht
+auf. Jeder Schritt läuft nur, wenn der vorige geklappt hat. Ein Datum als
+Argument wird als
+.B \-\-seit
+an
+.B rohdaten
+weitergegeben, etwa
+.BR "konto-aktualisieren 01.11.2026" .
+.PP
+.B konto-aktualisieren.timer
+startet den Ablauf montags um 9 Uhr als systemd-Benutzerdienst. Ein
+verpasster Lauf wird beim nächsten Anmelden nachgeholt. Der Dienst läuft nur
+auf
+.BR strategy ,
+damit nicht zwei Rechner zugleich in den CSV-Ordner schreiben. Schlägt er
+fehl, etwa weil die Zustimmung abgelaufen ist, erscheint eine
+Desktop-Benachrichtigung.
+.PP
+.nf
+.RS
+systemctl \-\-user list\-timers konto\-aktualisieren.timer   # nächster Lauf
+journalctl \-\-user \-u konto\-aktualisieren                 # Verlauf
+systemctl \-\-user start konto\-aktualisieren               # sofort laufen lassen
+.RE
+.fi
+.SH DATEIEN
+.TP
+.I ~/Nextcloud/Wolkenstadt/Dokumente/Finanzen/Santander/kontoabruf.json
+Einstellungen und Sitzung: Application ID, Bank, Rücksprungadresse,
+Sitzungs-ID, Ablauf der Zustimmung, verknüpfte Konten mit gekürzter IBAN.
+.TP
+.I ~/Nextcloud/Wolkenstadt/Dokumente/Finanzen/Santander/CSV/
+CSV-Ordner mit allen Exporten, aus dem
+.B csv
+den Ansatz liest und in den es schreibt.
+.TP
+.I ~/.config/kontoabruf/APPLICATION_ID.pem
+Privater Schlüssel der Anwendung, Rechte 600. Ist er für andere lesbar,
+bricht das Programm ab.
+.TP
+.I ~/.local/state/kontoabruf/umsaetze_KONTO_JJJJ-MM-TT.json
+Rohdaten je Konto und Tag.
+.SH UMGEBUNG
+.TP
+.B KONTOABRUF_ORDNER
+Anderer Ordner der Kontoexporte, in dem
+.I kontoabruf.json
+liegt.
+.TP
+.B KONTOABRUF_CSV
+Anderer CSV-Ordner. Standard ist
+.I CSV
+im Ordner der Kontoexporte.
+.SH RÜCKGABEWERT
+0 bei Erfolg, auch wenn
+.B csv
+keine neuen Buchungen findet. 1 bei Fehlern der API, fehlender Anmeldung,
+fehlendem oder offen lesbarem Schlüssel und wenn
+.B csv
+wegen einer fehlgeschlagenen Prüfung nichts schreibt. 2 bei falschen
+Argumenten.
+.SH BEISPIELE
+.TP
+.B konto-aktualisieren
+Der übliche Weg: abrufen, als CSV schreiben, Bericht erneuern.
+.TP
+.B kontoabruf status
+Bis wann gilt die Zustimmung noch?
+.TP
+.B kontoabruf anmelden
+Zustimmung erneuern, wenn sie abgelaufen ist.
+.TP
+.B kontoabruf rohdaten \-\-seit 01.11.2026 && kontoabruf csv \-\-probe
+Längeren Zeitraum holen und prüfen, ohne etwas zu schreiben.
+.SH SIEHE AUCH
+.BR kontoauswertung ,
+.BR openssl (1),
+.BR systemctl (1),
+.BR journalctl (1)
+.PP
+Abschnitte
+.I kontoabruf
+und
+.I kontoauswertung
+in der README des Repos.
