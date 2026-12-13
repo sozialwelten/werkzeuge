@@ -1,0 +1,143 @@
+.TH KONTOAUSWERTUNG 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+kontoauswertung \- Kontoumsätze auswerten: Prüfung, Zahlungskalender, wiederkehrende Zahlungen, Kategorien
+.SH ÜBERSICHT
+.B kontoauswertung
+.I CSV-ORDNER
+.B \-\-aus
+.I BERICHT.md
+.RB [ \-\-regeln
+.IR REGELN.toml ]
+.RB [ \-\-monate
+.IR ZAHL ]
+.RB [ \-\-heute
+.IR JJJJ-MM-TT ]
+.RB [ \-\-sicherung
+.IR ORDNER ]
+.SH BESCHREIBUNG
+.B kontoauswertung
+liest alle CSV-Exporte eines Girokontos aus einem Ordner und schreibt einen
+Bericht in Markdown. Erwartet wird das Format von Santander und Openbank mit
+der Kopfzeile
+.BR Buchungsdatum;Wertstellung;Betrag(EUR);Saldo(EUR);Verwendungszweck .
+Was vor der Kopfzeile steht, etwa Kontonummer und Inhaber, liest das Programm
+nicht.
+.BR kontoabruf (1)
+schreibt CSV-Dateien in genau diesem Format.
+.SS Zusammenführen
+Exporte dürfen sich überschneiden. Gleich sind zwei Buchungen, wenn Datum,
+Betrag und Saldo danach übereinstimmen. Steht eine solche Buchung in einem
+Export mehrfach, zählt sie so oft wie im Export mit den meisten Vorkommen, den
+Text liefert der neueste Export.
+.SS Bericht
+Der Bericht hat sieben Teile:
+.IP 0. 4
+.B Prüfung.
+Jede Buchung trägt den Saldo danach, also muss Saldo minus Betrag dem Saldo
+nach der vorigen Buchung gleichen. Für jeden Export und für alle zusammen
+ordnet das Programm die Buchungen in diese Kette, innerhalb eines Tages allein
+nach den Salden. Wo die Kette reißt, nennt die Prüfung Datum, beide Salden und
+die Summe der fehlenden Buchungen. Doppelte Buchungen an einer Bruchstelle
+zählen einmal. Überlappende Exporte werden im gemeinsamen Zeitraum ohne die
+beiden Randtage verglichen. Unlesbare Zeilen werden gezählt.
+.IP 1. 4
+.B Zahlungskalender
+für die kommenden Monate. Jede Zahlung steht im Monat ihrer tatsächlichen
+Fälligkeit, auch jährliche und vierteljährliche. Zum Vergleich steht der übliche
+übrige Verbrauch, der Median der letzten sechs Monate.
+.IP 2. 4
+.B Tilgungsplan
+für jeden Kredit aus der Regeldatei.
+.IP 3. 4
+.B Wiederkehrende Zahlungen
+mit Rhythmus, Betrag, letzter und nächster Fälligkeit. Das Programm erkennt sie
+an gleichem Gegenüber, ähnlichem Betrag und regelmäßigem Abstand: monatlich,
+alle zwei Monate, vierteljährlich, halbjährlich oder jährlich.
+.IP 4. 4
+.B Kontoverlauf
+je Monat mit tiefstem und höchstem Stand, Ein- und Ausgängen.
+.IP 5. 4
+.B Ausgaben je Kategorie
+und Monat.
+.IP 6. 4
+.B Nicht zugeordnete Zahlungen.
+.SS Regeldatei
+Die Regeldatei in TOML vergibt lesbare Namen und Kategorien und ergänzt, was
+das Programm nicht selbst erkennen kann. Sie enthält persönliche Daten und
+gehört deshalb nicht ins Repo, sondern zu den Kontoauszügen. Ein Muster liegt
+als
+.B regeln.beispiel.toml
+im Repo. Muster sind reguläre Ausdrücke ohne Rücksicht auf Groß- und
+Kleinschreibung. Ein vorangestelltes
+.B +:
+oder
+.B \-:
+lässt eine Regel nur für Eingänge oder nur für Ausgänge gelten.
+.TP
+.B [namen]
+lesbarer Name je Gegenüber, die erste passende Regel gewinnt.
+.TP
+.B [kategorien]
+Kategorie mit einer Liste von Mustern, ein Umsatz kommt in die erste passende.
+.TP
+.B [[vertrag]]
+Zahlung, die das Programm nicht selbst erkennt, etwa eine Jahreszahlung, die
+erst einmal vorkam: Name, Rhythmus, Betrag, letzte Fälligkeit, Kategorie, auf
+Wunsch Ende und eine erkannte Zahlung, die der Eintrag ersetzt.
+.TP
+.B [endet]
+letzter Tag einer wiederkehrenden Zahlung mit bekanntem Ende.
+.TP
+.B [[einmalig]]
+einzelne künftige Zahlung mit Datum und Betrag, ohne Betrag als Termin im
+Kalender.
+.TP
+.B [[kredit]]
+Kredit mit Stand, Zins als Monatssatz, Rate und erster Rate für den
+Tilgungsplan.
+.TP
+.BR schlagworte ", " nicht_wiederkehrend ", " nicht_im_verbrauch
+Hashtags für die letzte Zeile des Berichts, Gegenüber, die nie als
+wiederkehrend gelten, und Kategorien, die nicht in den üblichen Verbrauch
+eingehen.
+.SH OPTIONEN
+.TP
+.BI \-\-aus " BERICHT.md"
+Pfad des Berichts. Pflicht.
+.TP
+.BI \-\-regeln " REGELN.toml"
+Regeldatei. Ohne sie gibt es keine Namen, Kategorien, Verträge und Kredite.
+.TP
+.BI \-\-monate " ZAHL"
+Monate im Zahlungskalender, Standard 12.
+.TP
+.BI \-\-heute " JJJJ-MM-TT"
+Stichtag. Ohne Angabe gilt der Tag des letzten Umsatzes.
+.TP
+.BI \-\-sicherung " ORDNER"
+Ordner für die bisherige Fassung des Berichts. Ohne Angabe der Ordner
+.B Berichte
+neben dem CSV-Ordner.
+.SH SICHERUNG
+Vor dem Überschreiben kopiert das Programm die bisherige Fassung des Berichts
+mit dem Datum ihrer letzten Änderung in den Sicherungsordner. Ein
+unveränderter Bericht wird nicht gesichert. So bleiben frühere Stände
+vergleichbar, auch wenn ein späterer Export unvollständig ist.
+.SH AUSGABE
+Auf dem Terminal stehen die Zahl der Umsätze und Exporte, die Zahl der
+wiederkehrenden Zahlungen, der Pfad des Berichts, das Ergebnis der Prüfung und
+gegebenenfalls der Pfad der Sicherung.
+.SH RÜCKGABEWERT
+0 nach dem Bericht, 1, wenn keine Umsätze gefunden werden, 2 bei falschem
+Aufruf.
+.SH BEISPIELE
+.nf
+kontoauswertung ~/Konto/csv \e
+    \-\-regeln ~/Konto/regeln.toml \e
+    \-\-aus ~/Konto/Bericht.md
+.fi
+.SH VORAUSSETZUNGEN
+Python ab 3.11, nur die Standardbibliothek.
+.SH SIEHE AUCH
+.BR kontoabruf (1)
