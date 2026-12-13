@@ -1,0 +1,51 @@
+.TH MATRIX-COMMANDER-AKTUALISIEREN 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+matrix-commander-aktualisieren \- matrix-commander-rs aus den GitHub-Releases installieren und aktualisieren
+.SH ÜBERSICHT
+.B matrix-commander-aktualisieren
+.RB [ \-\-pruefen ]
+.SH BESCHREIBUNG
+.B matrix-commander-aktualisieren
+holt die fertige Linux-Datei von matrix-commander-rs, einem Matrix-Client für
+die Kommandozeile
+.RI ( https://github.com/8go/matrix-commander-rs ,
+GPL-3.0), aus dem neuesten Release auf GitHub. Eine Rust-Werkzeugkette ist
+nicht nötig, die Releases enthalten Dateien für x86_64 und aarch64.
+.PP
+Bevor die Datei ausführbar wird, vergleicht das Werkzeug ihre SHA-256-Summe mit
+der, die GitHub zu jeder angehängten Datei veröffentlicht. Passt sie nicht,
+bricht es ab und installiert nichts.
+.PP
+Die Datei landet als
+.B ~/.local/share/matrix-commander-rs/matrix-commander-rs-VERSION ,
+.B ~/bin/matrix-commander-rs
+zeigt auf die neueste. Die vorige Fassung bleibt liegen, damit sich nach einem
+fehlerhaften Update zurückschalten lässt, ältere werden gelöscht.
+.PP
+Warum die Rust-Fassung: Die Python-Fassung von matrix-commander hängt über
+matrix-nio an libolm, das die Matrix Foundation 2024 zugunsten von vodozemac
+als veraltet erklärt hat. Die Rust-Fassung nutzt matrix-rust-sdk und damit
+vodozemac. Debian liefert sie nicht als Paket.
+.SH OPTIONEN
+.TP
+.B \-\-pruefen
+nur melden, ob eine neuere Version vorliegt, nichts laden.
+.SH DATEIEN
+.TP
+.B ~/.local/share/matrix-commander-rs/
+Programmdateien mit Version im Namen.
+.TP
+.B ~/bin/matrix-commander-rs
+Verknüpfung auf die neueste Fassung.
+.PP
+Die Zugangsdaten unter
+.B ~/.local/state/matrix-commander-rs/
+fasst das Werkzeug nicht an.
+.SH RÜCKGABEWERT
+0 nach Installation oder Prüfung, 1, wenn das Laden scheitert, die
+Architektur nicht unterstützt wird oder die Prüfsumme nicht passt.
+.SH VORAUSSETZUNGEN
+Python 3, nur die Standardbibliothek, und x86_64 oder aarch64.
+.SH SIEHE AUCH
+.BR matrix\-senden (1)

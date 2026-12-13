@@ -1,0 +1,94 @@
+.TH MATRIX-SENDEN 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+matrix-senden \- Text nach Ansicht und Rückfrage in einen Matrix-Raum schicken
+.SH ÜBERSICHT
+.B matrix-senden
+.I RAUM
+.B \-z
+.RB [ \-\-markdown ]
+.br
+.I BEFEHL
+|
+.B matrix-senden
+.I RAUM
+.RB [ \-\-markdown ]
+.br
+.B matrix-senden \-\-raeume
+.RI [ SUCHE ]
+.br
+.B matrix-senden \-\-direkt
+.RI [ SUCHE ]
+.SH BESCHREIBUNG
+.B matrix-senden
+schickt einen Text in einen Matrix-Raum, aus der Zwischenablage mit
+.B \-z
+oder von der Standardeingabe. Gedacht ist es für Entwürfe, die anderswo
+entstehen, etwa im Chat mit einer Assistenz: Text kopieren, Befehl aufrufen,
+prüfen, mit
+.B j
+bestätigen. Vorher stehen Raum und Text noch einmal da. Ohne Terminal für die
+Rückfrage wird nichts gesendet.
+.SS Raum
+.I RAUM
+ist eine Raum-ID
+.RB ( !… ),
+ein Alias
+.RB ( #… )
+oder ein Teil des Raumnamens, Groß- und Kleinschreibung egal. Passt ein Name auf
+mehrere Räume, bricht das Werkzeug ab und listet sie. Spaces nimmt es nie als
+Ziel. Eine Raum-ID gehört in einfache Anführungszeichen, weil die Bash
+.B !
+sonst als Verweis auf frühere Befehle liest.
+.PP
+Beginnt
+.I RAUM
+mit
+.BR @ ,
+sucht es den Direktchat mit dieser Person: einen Raum ohne eigenen Namen, in
+dem außer dem eigenen Konto genau diese Person ist. Der Anfang der Matrix-ID
+oder ein Teil des Anzeigenamens reicht, solange er eindeutig ist. Einen neuen
+Direktchat legt es nicht an.
+.SS Räume ab Raumversion 12
+Solche Räume haben IDs ohne Serverteil. matrix-commander-rs 0.13.0 hängt daran
+den eigenen Homeserver an und findet sie nicht mehr. Im Hauptzweig des
+Projekts ist das behoben, aber noch nicht veröffentlicht.
+.B \-\-raeume
+markiert diese Räume als „nicht erreichbar“,
+.B \-\-direkt
+lässt sie aus und sagt das dazu.
+.SH OPTIONEN
+.TP
+.B \-z
+Text aus der Zwischenablage. Erst den Befehl starten, dann kopieren und Enter.
+.TP
+.B \-\-markdown
+Text als Markdown senden, sonst als reinen Text.
+.TP
+.BR \-\-raeume " [\fISUCHE\fR]"
+Räume mit Name und Alias auflisten, Spaces markiert.
+.TP
+.BR \-\-direkt " [\fISUCHE\fR]"
+Direktchats mit der jeweils anderen Person auflisten.
+.SH DATEIEN
+.TP
+.B ~/.local/state/matrix-commander-rs/
+Zugangsdaten von matrix-commander-rs
+.RB ( credentials.json ,
+.BR store ),
+abweichend über
+.BR MATRIX_COMMANDER_DATEN .
+.TP
+.B ~/.local/state/matrix-commander-rs/gesendet.log
+je gesendeter Nachricht Zeit, Empfänger, Raum-ID und Zeichenzahl, ohne den Text.
+.SH RÜCKGABEWERT
+0 nach dem Senden oder wenn nicht bestätigt wird, 1, wenn kein Raum passt,
+mehrere passen, kein Text da ist oder das Senden scheitert.
+.SH BEISPIELE
+.nf
+matrix-senden stammtisch \-z
+matrix-senden @name \-z
+matrix-senden \-\-raeume c\-base
+.fi
+.SH SIEHE AUCH
+.BR matrix\-commander\-aktualisieren (1)

@@ -1,0 +1,67 @@
+.TH BESTAND 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+bestand \- Bestandsaufnahme eines Archivordners mit Prüfsummen, Strukturbericht und Vergleich
+.SH ÜBERSICHT
+.B bestand erfassen
+.I ORDNER
+.B \-\-db
+.I KATALOG.sqlite
+.br
+.B bestand bericht \-\-db
+.I KATALOG.sqlite
+.B \-\-aus
+.I BERICHT.md
+.RB [ \-\-tiefe
+.IR N ]
+.RB [ \-\-beispiele
+.IR N ]
+.br
+.B bestand vergleich
+.I ANDERER_ORDNER
+.B \-\-db
+.I KATALOG.sqlite
+.B \-\-aus
+.I VERGLEICH.md
+.SH BESCHREIBUNG
+.B bestand
+erfasst jede Datei eines Archivordners mit Größe, Änderungszeit, SHA-256 und,
+wo vorhanden, Aufnahmedatum und Kamera aus den Metadaten. Alles landet in
+einer SQLite-Datei. Berichte enthalten nur Struktur, nie Inhalte von Dateien.
+.TP
+.B erfassen
+liest jede Datei einmal ganz, um die Prüfsumme zu bilden, bei einer Festplatte
+grob 100 bis 150 MB/s. Aufnahmedatum und Kamera kommen über
+.BR exiftool (1).
+Ein zweiter Lauf erfasst nur neue oder geänderte Dateien und entfernt
+verschwundene aus dem Katalog. Ein abgebrochener Lauf macht beim nächsten
+Aufruf weiter. Die Katalogdatei gehört neben den erfassten Ordner, nicht
+hinein.
+.TP
+.B bericht
+schreibt je Ordner bis zur gewählten Tiefe, Standard 2, Dateizahl, Größe,
+häufigste Dateiarten, Zeitraum, Kameramodelle, RAW-JPG-Paare und Doppelungen.
+Dazu kommen eine Tabelle der Ordnerpaare mit gemeinsamen Inhalten, die größten
+Doppelungen mit Pfaden, Standard 30 Beispiele, und eine Übersicht der Aufnahmen
+nach Monat, in der Tage mit vielen Aufnahmen hervorgehoben sind. Zeiträume
+stammen aus den Kameradaten. Fehlen sie, gilt das Änderungsdatum der Datei,
+dann mit
+.B *
+markiert, weil das bei Kopien oft das Kopierdatum ist.
+.TP
+.B vergleich
+bildet die Prüfsummen eines anderen Ordners und meldet, welche Dateien
+inhaltsgleich im Katalog liegen und wo, und welche fehlen.
+.SH VORAUSSETZUNGEN
+Python 3, für Aufnahmedatum und Kamera
+.B exiftool
+aus dem Paket libimage-exiftool-perl.
+.SH BEISPIELE
+.nf
+bestand erfassen /mnt/archiv/Fotos \-\-db /mnt/archiv/fotos.sqlite
+bestand bericht \-\-db /mnt/archiv/fotos.sqlite \-\-aus fotos.md \-\-tiefe 3
+bestand vergleich ~/alte\-platte/Bilder \-\-db /mnt/archiv/fotos.sqlite \-\-aus vergleich.md
+.fi
+.SH SIEHE AUCH
+.BR trialog_abende (1),
+.BR exiftool (1)

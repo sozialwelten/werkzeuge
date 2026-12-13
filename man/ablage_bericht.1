@@ -1,0 +1,71 @@
+.TH ABLAGE_BERICHT 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+ablage_bericht \- Inhalt von Ablageordnern als Obsidian-Notiz, mit Vergleich zum letzten Lauf
+.SH ÜBERSICHT
+.B ablage_bericht \-\-aus
+.I DATEI.md
+.RB [ \-\-name
+.IR NAME ]
+.RB [ \-\-eingehaengt
+.IR PFAD \ …]
+.RB [ \-\-verweis
+.IR NOTIZ ]
+.RB [ \-\-hashtags
+.IR TEXT ]
+.RB [ \-\-probe ]
+.I ORDNER
+.RI [ ORDNER \ …]
+.SH BESCHREIBUNG
+.B ablage_bericht
+schreibt eine Notiz, die für jeden
+.I ORDNER
+die oberste Ebene mit Größe und letzter Änderung zeigt, dazu Größe und freien
+Platz des Laufwerks. Gedacht ist es für Rechner, auf denen mehrere Menschen oder
+Assistenzen Daten anlegen, verschieben und löschen: Eine Notiz beschreibt,
+wozu die Ordner da sind, der Bericht zeigt, was tatsächlich da ist.
+.PP
+Den Stand merkt sich das Programm unter
+.BR ~/.local/state/ablage_bericht/ .
+Ab dem zweiten Lauf steht oben, was neu ist, was verschwunden ist und was sich
+um mindestens 1 GB und zugleich ein Viertel in der Größe verändert hat. Jede
+solche Änderung kommt außerdem in einen Verlauf am Ende der Notiz, damit sie
+auch nach weiteren Läufen sichtbar bleibt. Die Notiz zeigt die letzten 25
+Einträge, gespeichert werden höchstens 60.
+.PP
+Die Größen ermittelt
+.BR du (1),
+.B lost+found
+wird ausgelassen. Die Notiz wird bei jedem Lauf ganz ersetzt.
+.SH OPTIONEN
+.TP
+.BI \-\-aus " DATEI.md"
+Notiz, die geschrieben wird. Der Ordner muss schon existieren.
+.TP
+.BI \-\-name " NAME"
+Name des Rechners für Text und Zustandsdatei, Standard der Hostname.
+.TP
+.BI \-\-eingehaengt " PFAD"
+dieser Ordner muss ein eingehängtes Laufwerk sein, mehrfach möglich. Ist er es
+nicht, steht oben eine Warnung, der Ordner wird nicht gelistet, und der alte
+Stand bleibt für den Vergleich erhalten, statt dass alles als verschwunden
+gilt.
+.TP
+.BI \-\-verweis " NOTIZ"
+Notiz im Vault, die beschreibt, wozu die Ordner da sind.
+.TP
+.BI \-\-hashtags " TEXT"
+letzte Zeile der Notiz, Standard
+.BR "#Assistenz #Infrastruktur" .
+.TP
+.B \-\-probe
+Bericht nur ausgeben, nichts schreiben und den Zustand nicht ändern.
+.SH BEISPIELE
+.nf
+ablage_bericht \-\-aus "$OBSIDIAN_VAULT/Bestand \- Rechner.md" \e
+    \-\-eingehaengt /mnt/daten \-\-verweis "Raumhueter \- Rechner" \e
+    /mnt/daten ~/Videos
+.fi
+.SH SIEHE AUCH
+.BR bestand (1),
+.BR du (1)
