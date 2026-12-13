@@ -13,7 +13,7 @@ ab und listet sie. Spaces werden nicht als Ziel genommen.
 
 Beginnt RAUM mit @, sucht das Werkzeug den Direktchat mit dieser Person: einen
 Raum ohne eigenen Namen, in dem außer Michael genau diese eine Person ist.
-@ybaumy reicht, wenn es eindeutig ist, sonst die volle Matrix-ID. Einen neuen
+@name reicht, wenn es eindeutig ist, sonst die volle Matrix-ID. Einen neuen
 Direktchat legt es nicht an.
 
 Vor dem Senden stehen Raum und Text noch einmal da, gesendet wird erst nach „j“.

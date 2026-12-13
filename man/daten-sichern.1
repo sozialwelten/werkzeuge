@@ -1,0 +1,98 @@
+.TH DATEN-SICHERN 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+daten-sichern \- Datenordner verschlüsselt mit restic sichern und die Textdateien in die Nextcloud legen
+.SH ÜBERSICHT
+.B daten-sichern
+.br
+.B daten-sichern \-\-stand
+.br
+.B daten-sichern \-\-einrichten
+.SH BESCHREIBUNG
+.B daten-sichern
+sichert einen Datenordner auf zwei Wegen:
+.IP 1. 4
+.B Textarchiv.
+Alle Textdateien bis 50 MB, nach Endung ausgewählt (md, txt, json, jsonl, tsv,
+csv, srt, vtt, html, xml, toml, yaml, yml, log, sqlite, db), kommen als ein
+mit zstd gepacktes tar-Archiv
+.B daten-text.tar.zst
+in einen Ordner der Nextcloud. Das Archiv wird erst neben dem Ziel geschrieben,
+geprüft und dann umbenannt, so sieht der Nextcloud-Client nie eine halbe Datei.
+.IP 2. 4
+.B restic.
+Der ganze Ordner kommt verschlüsselt mit
+.BR restic (1)
+als Schnappschuss auf eine zweite Platte, nur innerhalb eines Dateisystems.
+Danach räumt restic nach der Ablaufregel auf: 14 tägliche, 8 wöchentliche und
+12 monatliche Schnappschüsse bleiben. Sonntags prüft
+.B restic check
+das Repository.
+.PP
+Ausgelassen werden
+.BR lost+found ,
+die gebaute Seite des Lesesaals, die sich neu erzeugen lässt, und Sperrdateien.
+Vorher löst das Programm nur verwaiste Sperren eines abgebrochenen Laufs.
+.PP
+Der Datenordner muss ein Einhängepunkt sein, sonst bricht das Programm ab. Ist
+die zweite Platte nicht eingehängt, wäre ihr Ordner nur ein leeres Verzeichnis
+auf der Systemplatte. Dann entfällt die restic-Sicherung, das Textarchiv wird
+trotzdem geschrieben.
+.SH OPTIONEN
+.TP
+.B \-\-stand
+zeigt die letzten Schnappschüsse mit Größe, das Textarchiv und die letzten
+Zeilen des Protokolls.
+.TP
+.B \-\-einrichten
+einmalig: erzeugt eine zufällige Passwortdatei mit Rechten 600, falls es keine
+gibt, und legt das restic-Repository an. Ohne dieses Passwort ist die
+Sicherung nicht lesbar, es gehört in den Passwortmanager.
+.TP
+.BR \-h ", " \-\-help
+Kurzbeschreibung zeigen.
+.SH UMGEBUNG
+Die Vorgaben passen zu medienlabor.
+.TP
+.B DATEN
+zu sichernder Ordner, Einhängepunkt, Standard
+.BR /mnt/daten .
+.TP
+.B ARCHIV
+Einhängepunkt der zweiten Platte, Standard
+.BR /mnt/archiv .
+.TP
+.B RESTIC_REPOSITORY
+Repository, Standard
+.BR $ARCHIV/sicherung\-daten .
+.TP
+.B RESTIC_PASSWORD_FILE
+Passwortdatei, Standard
+.BR ~/.config/daten\-sichern/restic\-passwort .
+.TP
+.B TEXTZIEL
+Ordner für das Textarchiv, Standard
+.BR ~/Nextcloud/Backups/medienlabor .
+.SH DATEIEN
+.TP
+.B ~/.local/state/daten\-sichern/protokoll.log
+eine Zeile je Schritt mit Zeit, Ergebnis und Fehlern.
+.TP
+.B ~/.cache/daten\-sichern/
+Arbeitsordner für das Textarchiv.
+.SH RÜCKGABEWERT
+0, wenn alles gesichert ist, 1 bei einem Fehler, 2, wenn die zweite Platte
+fehlt und nur das Textarchiv geschrieben wurde.
+.SH VORAUSSETZUNGEN
+.B restic
+und
+.BR zstd .
+.SH BEISPIELE
+.nf
+daten\-sichern \-\-einrichten
+daten\-sichern
+daten\-sichern \-\-stand
+.fi
+.SH SIEHE AUCH
+.BR restic (1),
+.BR ablage_bericht (1)

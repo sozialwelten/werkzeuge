@@ -1,0 +1,108 @@
+.TH REPOS-ABGLEICH 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+repos-abgleich \- Git-Repos auf zwei Rechnern und bei origin auf denselben Stand bringen, nur vorwärts
+.SH ÜBERSICHT
+.B repos-abgleich
+.RB [ \-\-nur\-zeigen ]
+.RB [ \-\-ja ]
+.RB [ \-\-liste
+.IR DATEI ]
+.SH BESCHREIBUNG
+.B repos-abgleich
+läuft auf einem von zwei Rechnern und gleicht die Git-Repos beider Rechner und
+ihres origin ab. Entstanden ist es, weil zwei Rechner abwechselnd an derselben
+Dockingstation hängen und sich schlecht merken lässt, wo zuletzt an welchem
+Repo gearbeitet wurde.
+.SS Ablauf
+Das Programm liest den Stand der eigenen Repos und fragt den anderen Rechner
+mit einem ssh-Aufruf nach seinem, beide über dasselbe kleine Skript. Dann holt
+es parallel origin und den ausgecheckten Zweig des anderen Rechners nach
+.BR refs/remotes/RECHNER/ZWEIG .
+Je Repo sucht es den Commit, der die Stände aller drei Seiten enthält, und
+bringt jede Seite dorthin: den eigenen Rechner mit
+.BR "merge \-\-ff\-only" ,
+origin mit
+.BR push ,
+den anderen Rechner, indem es den Commit dort nach
+.B refs/remotes/DIESER-RECHNER/ZWEIG
+schiebt und per ssh mit
+.B merge \-\-ff\-only
+übernimmt. Ein Push in einen ausgecheckten Zweig würde der andere Rechner
+abweisen.
+.PP
+Fehlt ein Repo auf einem Rechner, auf den es laut Liste gehört, wird es vom
+anderen übertragen. origin zeigt danach auf dasselbe Ziel wie dort.
+.SS Was liegen bleibt
+Nicht angefasst werden, und stehen unter „Bleibt liegen“:
+.IP \(bu 3
+Repos mit nicht committeten Änderungen auf der Seite, die zurückliegt,
+.IP \(bu 3
+auseinandergelaufene Stände, mit der Zahl eigener Commits je Seite,
+.IP \(bu 3
+verschiedene ausgecheckte Zweige und Repos ohne ausgecheckten Zweig,
+.IP \(bu 3
+Ordner ohne Git an der Stelle eines Repos.
+.PP
+Unter „Hinweise“ stehen nicht committete Änderungen, Repos, die nicht in der
+Liste stehen, Repos auf einem Rechner, für den die Liste sie nicht vorsieht,
+und ein nicht erreichbarer origin oder anderer Rechner. Ist der andere Rechner
+nicht erreichbar, wird nur mit origin abgeglichen.
+.SS Liste
+Welche Repos auf welchen Rechner gehören, steht in einer TOML-Datei:
+.PP
+.RS
+.nf
+basis = "Arbeitsmappe_Lokal/Code"
+
+[rechner]
+strategy = "strategy"
+medienlabor = "medienlabor"
+
+[repos]
+beide = ["werkzeuge", "vault\-assistenz"]
+medienlabor = ["dirigent"]
+strategy = []
+
+[pfade]
+# Repos außerhalb von basis
+anderes = "Pfad/relativ/zum/Home"
+.fi
+.RE
+.PP
+Unter
+.B [rechner]
+stehen genau zwei Rechner mit ihrem ssh-Ziel, darunter dieser. Pfade sind
+relativ zum Home-Verzeichnis und auf beiden Rechnern gleich.
+.SH OPTIONEN
+.TP
+.B \-\-nur\-zeigen
+nur die Übersicht, nichts ändern.
+.TP
+.B \-\-ja
+ohne Rückfrage ausführen. Sonst fragt das Programm nach der Übersicht.
+.TP
+.BI \-\-liste " DATEI"
+andere Liste.
+.SH UMGEBUNG
+.TP
+.B REPOS_ABGLEICH_LISTE
+Liste statt
+.BR ~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/repos\-abgleich.toml .
+.TP
+.B REPOS_ABGLEICH_RECHNER
+Name dieses Rechners statt des Hostnamens.
+.SH RÜCKGABEWERT
+0, wenn alles gleich ist oder alles ausgeführt wurde, ebenso mit
+.B \-\-nur\-zeigen
+und nach „nein“ bei der Rückfrage. 1, wenn etwas liegen bleibt oder eine Aktion scheitert.
+.SH VORAUSSETZUNGEN
+Python ab 3.11,
+.B ssh
+ohne Passwortabfrage zum anderen Rechner und für origin ein
+.B ssh-agent
+mit den Schlüsseln. Die ssh-Verbindung zum anderen Rechner wird für die Dauer
+eines Laufs geteilt.
+.SH SIEHE AUCH
+.BR git\-merge (1),
+.BR mailregeln\-abgleich (1)
