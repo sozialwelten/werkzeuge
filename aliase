@@ -27,10 +27,6 @@ _py_start() {
 _fensterlos() { setsid -f "$@" >/dev/null 2>&1; }
 alias fensterlos='_fensterlos'
 
-# Termine der nächsten 7 Tage aus der Nextcloud (Repo wochenblick)
-_wochenblick() { _py_start ~/Arbeitsmappe_Lokal/Code/wochenblick wochenblick.py "$@"; }
-alias wochenblick='_wochenblick'
-
 # Freifunk-WLAN in Berlin
 alias freifunk='nmcli device wifi connect "berlin.freifunk.net"'
 
