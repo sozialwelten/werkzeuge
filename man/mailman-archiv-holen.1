@@ -5,6 +5,7 @@ mailman-archiv-holen \- Archiv einer Mailman-2-Liste herunterladen, auch private
 .SH ÜBERSICHT
 .B mailman-archiv-holen
 .RB [ \-a ]
+.RB [ \-b ]
 .I ARCHIV-URL ZIELORDNER
 .RI [ BENUTZER ]
 .br
@@ -44,8 +45,11 @@ bei einem privaten auf
 Ordner für die entpackten Archivdateien. Fehlt er, wird er angelegt.
 .TP
 .I BENUTZER
-Nur bei privaten Archiven: die Mailadresse, mit der die Liste abonniert ist.
-Das Listenpasswort fragt das Programm verdeckt ab. Es steht nie auf der
+Nur bei privaten Archiven: die Mailadresse, mit der die Liste abonniert ist,
+mit
+.B \-b
+der Kontoname für die Anmeldung am Webserver. Das Passwort fragt das Programm
+verdeckt ab. Es steht nie auf der
 Befehlszeile und wird nicht gespeichert. Die Sitzung gilt nur für diesen Aufruf
 und wird am Ende gelöscht.
 .SH OPTIONEN
@@ -54,22 +58,43 @@ und wird am Ende gelöscht.
 Alle Dateien neu laden, auch die schon vorhandenen. Muss als erstes Argument
 stehen.
 .TP
+.B \-b
+Anmeldung per HTTP Basic statt über das Formular von Mailman. Für Archive, die
+der Webserver selbst schützt, etwa mit dem Konto eines Vereins. Antwortet die
+Archivadresse ohne Anmeldung mit Status 401 und
+.BR "WWW-Authenticate: Basic" ,
+ist das der richtige Weg. Das Passwort reicht das Programm über eine
+Prozessersetzung an
+.BR curl (1)
+weiter, sodass es weder in der Befehlszeile noch in der Prozessliste steht und
+nie als Datei auf der Platte liegt.
+.TP
 .BR \-h ", " \-\-help
 Kurzhilfe, ebenso ein Aufruf ohne Argumente.
+.PP
+Die Optionen stehen vor
+.IR ARCHIV-URL .
 .SH BEISPIELE
 .TP
 .B mailman\-archiv\-holen https://lists.berlin.freifunk.net/pipermail/berlin/ ~/Archive/freifunk\-archiv
 Ein öffentliches Archiv vollständig laden oder auf den aktuellen Stand bringen.
 .TP
 .B mailman\-archiv\-holen https://example.org/mailman/private/team/ ~/Archive/team\-archiv ich@example.org
-Ein privates Archiv laden, das Passwort wird abgefragt.
+Ein privates Archiv laden, das Listenpasswort wird abgefragt.
+.TP
+.B mailman\-archiv\-holen \-b https://example.org/archive/team/ ~/Archive/team\-archiv kontoname
+Ein Archiv hinter einer Anmeldung des Webservers laden, das Kontopasswort wird
+abgefragt.
 .TP
 .B mailman\-suche holen
 Alle Listen aus dem Listenverzeichnis auf einmal aktualisieren, siehe
 .BR mailman\-suche (1).
 .SH RÜCKGABEWERT
 0 bei Erfolg. 1, wenn auf der Übersichtsseite keine Archivdateien zu finden
-sind, meist wegen einer falschen Adresse oder eines falschen Passworts. Bricht
+sind, meist wegen einer falschen Adresse oder eines falschen Passworts, und bei
+einer unbekannten Option. Lehnt der Server die Anmeldung ab, meldet
+.B curl
+einen Fehler 401. Bricht
 ein Download ab, endet das Programm mit dem Fehlercode von
 .BR curl (1).
 Bis dahin geladene Dateien bleiben liegen.

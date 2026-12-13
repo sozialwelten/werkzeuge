@@ -8,24 +8,34 @@ cat <<'EOF'
 mailman-archiv-holen: Archiv einer Mailman-2-Liste herunterladen, lesbar mit mbox-suche.
 
 Aufruf:
-  mailman-archiv-holen [-a] ARCHIV-URL ZIELORDNER [BENUTZER]
+  mailman-archiv-holen [-a] [-b] ARCHIV-URL ZIELORDNER [BENUTZER]
 
 ARCHIV-URL ist die Übersichtsseite des Archivs, öffentlich (.../pipermail/LISTE/)
 oder privat (.../mailman/private/LISTE/). Mit BENUTZER (Mailadresse des Abos)
 wird angemeldet. Das Passwort wird verdeckt abgefragt, nicht auf der
 Befehlszeile übergeben und nirgends gespeichert.
+Liegt das Archiv hinter einer Anmeldung des Webservers (HTTP Basic), etwa mit
+einem Vereinskonto, meldet -b dort an. BENUTZER ist dann der Kontoname.
 
 Geladen werden alle verlinkten .txt.gz-Dateien, entpackt als .txt nach ZIELORDNER.
 Vorhandene Dateien werden übersprungen, außer der neuesten, die noch wächst.
   -a   alle Dateien neu laden
+  -b   Anmeldung per HTTP Basic statt über das Formular von Mailman
 EOF
 }
 
 alle=0
-case "${1:-}" in
-  -h|--help|"") hilfe; exit 0 ;;
-  -a) alle=1; shift ;;
-esac
+basic=0
+[ $# -gt 0 ] || { hilfe; exit 0; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) hilfe; exit 0 ;;
+    -a) alle=1; shift ;;
+    -b) basic=1; shift ;;
+    -*) echo "Unbekannte Option: $1" >&2; exit 1 ;;
+    *) break ;;
+  esac
+done
 [ $# -ge 2 ] || { hilfe; exit 1; }
 
 url="${1%/}/"
@@ -37,8 +47,28 @@ trap 'rm -rf "$tmp"' EXIT
 jar="$tmp/cookies"
 touch "$jar"
 
-if [ -n "$benutzer" ]; then
-  read -rsp "Listenpasswort für $benutzer: " pw; echo
+# Für HTTP Basic steht das Passwort in einer curl-Konfiguration, die curl über
+# eine Prozessersetzung liest. So erscheint es weder in der Befehlszeile noch
+# in der Prozessliste und liegt nicht als Datei auf der Platte.
+anmeldung() {
+  local u="${benutzer//\\/\\\\}" p="${pw//\\/\\\\}"
+  u="${u//\"/\\\"}"; p="${p//\"/\\\"}"
+  printf 'user = "%s:%s"\n' "$u" "$p"
+}
+holen() {  # holen QUELLE ZIEL
+  if [ "$basic" -eq 1 ]; then
+    curl -fsSL -K <(anmeldung) "$1" -o "$2"
+  else
+    curl -fsSL -b "$jar" "$1" -o "$2"
+  fi
+}
+
+if [ "$basic" -eq 1 ]; then
+  [ -n "$benutzer" ] || { echo "-b braucht BENUTZER (Kontoname)" >&2; exit 1; }
+  IFS= read -rsp "Passwort für $benutzer: " pw; echo
+  holen "$url" "$tmp/index.html"
+elif [ -n "$benutzer" ]; then
+  IFS= read -rsp "Listenpasswort für $benutzer: " pw; echo
   printf '%s' "$pw" | curl -fsSL -c "$jar" -b "$jar" \
     --data-urlencode "username=$benutzer" --data-urlencode "password@-" \
     -d "submit=Let me in..." "$url" -o "$tmp/index.html"
@@ -62,7 +92,7 @@ for d in $dateien; do
     continue
   fi
   case "$d" in http*) quelle="$d" ;; *) quelle="$url$d" ;; esac
-  curl -fsSL -b "$jar" "$quelle" -o "$tmp/$name"
+  holen "$quelle" "$tmp/$name"
   if gzip -t "$tmp/$name" 2>/dev/null; then
     gunzip -c "$tmp/$name" > "$txt"
   else
@@ -71,4 +101,5 @@ for d in $dateien; do
   n=$((n + 1))
   echo "  geladen: ${name%.gz}"
 done
+unset pw
 echo "$n Datei(en) geladen, im Archiv liegen jetzt $(ls "$ziel" | wc -l) Dateien: $ziel"

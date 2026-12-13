@@ -154,6 +154,8 @@ auf, mit den Angaben
 .B ordner
 und, falls vorhanden,
 .B benutzer
+und
+.B anmeldung
 aus dem Listenverzeichnis. Ohne Angabe sind das alle Listen. Geladen wird nur,
 was neu ist, dazu jedes Mal die neueste Datei, weil sie noch wächst. Bei einer
 Liste mit
@@ -200,6 +202,7 @@ ordner = "~/Nextcloud/.../Chaos/c-base/circle-archiv"
 freigabe = "chat"
 archiv = "https://.../mailman/private/circle/"
 benutzer = "ich@example.org"
+anmeldung = "mailman"
 .RE
 .fi
 .TP
@@ -234,8 +237,21 @@ Fehlt die Angabe, lässt
 die Liste aus.
 .TP
 .B benutzer
-Mailadresse des Abos, nur bei privaten Archiven. Das Passwort steht nie im
-Listenverzeichnis.
+Bei privaten Archiven die Mailadresse des Abos, mit
+.B anmeldung = \(dqbasic\(dq
+der Kontoname. Das Passwort steht nie im Listenverzeichnis.
+.TP
+.B anmeldung
+.B \(dqmailman\(dq
+für das Anmeldeformular von Mailman, das ist der Standard.
+.B \(dqbasic\(dq
+für Archive, die der Webserver selbst schützt, etwa mit einem Vereinskonto.
+.B holen
+ruft
+.B mailman-archiv-holen
+dann mit
+.B \-b
+auf.
 .PP
 Die Kurznamen
 .B holen

@@ -15,8 +15,8 @@ den Listennamen, etwa [circle].
 
   --chat   nur Listen mit freigabe = "chat" durchsuchen
 
-holen ruft für jede gewählte Liste mailman-archiv-holen mit archiv, ordner und
-benutzer aus dem Listenverzeichnis auf, ohne Angabe für alle Listen. Listen
+holen ruft für jede gewählte Liste mailman-archiv-holen mit archiv, ordner,
+benutzer und anmeldung aus dem Listenverzeichnis auf, ohne Angabe für alle Listen. Listen
 ohne archiv werden übersprungen. -a lädt alle Dateien neu statt nur die neuen.
   -h       diese Hilfe; ausführlich: man mailman-suche
 """
@@ -28,6 +28,7 @@ import tomllib
 
 STANDARD = '~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml'
 FREIGABEN = ('chat', 'lokal')
+ANMELDUNGEN = ('mailman', 'basic')
 
 
 def verzeichnis_laden():
@@ -47,6 +48,8 @@ def verzeichnis_laden():
         freigabe = eintrag.get('freigabe', 'lokal')
         if freigabe not in FREIGABEN:
             sys.exit(f'Liste [{kurz}] in {pfad}: freigabe muss "chat" oder "lokal" sein, nicht "{freigabe}"')
+        if eintrag.get('anmeldung', 'mailman') not in ANMELDUNGEN:
+            sys.exit(f'Liste [{kurz}] in {pfad}: anmeldung muss "mailman" oder "basic" sein')
         if kurz in ('holen', 'alle'):
             sys.exit(f'Liste [{kurz}] in {pfad}: der Name ist für einen Befehl reserviert')
         listen[kurz] = dict(eintrag, freigabe=freigabe, ordner=os.path.expanduser(eintrag['ordner']))
@@ -132,7 +135,8 @@ def holen(listen, rest):
             ohne.append(n)
             continue
         print(f'== {n}: {e["archiv"]}', flush=True)
-        befehl = [werkzeug] + (['-a'] if alle_neu else []) + [e['archiv'], e['ordner']]
+        befehl = ([werkzeug] + (['-a'] if alle_neu else []) + (['-b'] if e.get('anmeldung') == 'basic' else [])
+                  + [e['archiv'], e['ordner']])
         if e.get('benutzer'):
             befehl.append(e['benutzer'])
         if subprocess.run(befehl).returncode:
