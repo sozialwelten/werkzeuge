@@ -1,0 +1,113 @@
+.TH OBSIDIAN_ORDNEN 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+obsidian_ordnen \- Notizen eines Obsidian-Vaults nach Plan umbenennen, verschieben und vereinheitlichen
+.SH ÜBERSICHT
+.B obsidian_ordnen
+.I VAULT PLAN.tsv
+.RB [ \-\-ausfuehren ]
+.RB [ \-\-sicherung
+.IR DATEI ]
+.SH BESCHREIBUNG
+.B obsidian_ordnen
+benennt Notizen eines Obsidian-Vaults nach einer Plan-Datei um, verschiebt sie
+in andere Ordner, zieht alle Links nach, wandelt YAML-Köpfe in eine schlichte
+Zeile um und setzt Hashtags. Ohne
+.B \-\-ausfuehren
+zeigt es nur, was geschehen würde.
+.SS Plan-Datei
+Je Notiz eine Zeile mit drei Spalten, getrennt durch Tabulatoren:
+.PP
+.RS
+.I "alter Pfad" \fB<TAB>\fP
+.I "neuer Pfad" \fB<TAB>\fP
+.I Hashtags
+.RE
+.PP
+Pfade stehen relativ zum Vault und ohne
+.BR .md .
+Ist der neue Pfad leer, bleibt die Notiz, wo sie ist. Hashtags stehen mit
+Raute und durch Leerzeichen getrennt. Leere Zeilen und Zeilen, die mit
+.B #
+beginnen, werden übersprungen.
+.SS Prüfung
+Bevor etwas geändert wird, prüft das Programm den ganzen Plan. Es bricht ab und
+ändert nichts, wenn eine Notiz fehlt, zwei Zeilen dasselbe Ziel haben, ein Ziel
+schon als Datei existiert, ein Hashtag ungültig ist oder ein Dateiname nach dem
+Umbenennen zweimal vorkäme. Bei doppelten Namen wären Links wie
+.B [[Name]]
+nicht mehr eindeutig.
+.SS Vorschau
+Die Vorschau nennt jede Verschiebung, die Zahl der Notizen mit YAML-Kopf, mit
+nachzuziehenden Links und mit neuen Hashtags, dazu alle Notizen, die nicht im
+Plan stehen und unverändert bleiben.
+.SS Ausführen
+Mit
+.B \-\-ausfuehren
+geschieht der Reihe nach:
+.IP 1. 4
+Der ganze Vault wird als
+.B .tar.gz
+gesichert, ohne Angabe neben dem Vault unter
+.IR VAULT \fB_sicherung_\fP JJJJ-MM-TT_HHMM \fB.tar.gz\fP .
+.IP 2. 4
+Die Notizen werden umbenannt und verschoben, Zielordner bei Bedarf angelegt.
+.IP 3. 4
+In allen Notizen des Vaults werden Links nachgezogen:
+.BR [[alt]] ,
+.BR [[alt|Text]] ,
+.BR [[alt#Abschnitt]] ,
+.B ![[alt]]
+und
+.B [[Ordner/alt]]
+zeigen danach auf den neuen Namen. Dateinamen in Backticks wie
+.B `alt.md`
+werden zu
+.BR [[neu]] .
+.IP 4. 4
+Bei den Notizen im Plan wird ein YAML-Kopf entfernt. Termin, Zeitraum, Stand,
+Beteiligte, Quelle und Grundlage bleiben als eine Zeile am Anfang erhalten, bei
+einer vorhandenen Überschrift direkt darunter. Ein Kopf mit Aufbau, den das
+Programm nicht versteht, bleibt unverändert.
+.IP 5. 4
+Die Hashtags stehen danach in der letzten Zeile. Eine vorhandene Hashtag-Zeile
+am Ende wird ergänzt, nicht ersetzt.
+.IP 6. 4
+Ordner, die danach leer sind, werden entfernt.
+.PP
+Die Ordner
+.B .obsidian
+und
+.B .trash
+bleiben unberührt. Obsidian sollte währenddessen geschlossen sein, sonst legt
+es verschobene Notizen unter Umständen neu an.
+.SH OPTIONEN
+.TP
+.B \-\-ausfuehren
+Sichern und ausführen statt nur anzeigen.
+.TP
+.BI \-\-sicherung " DATEI"
+Pfad der Sicherung statt des Standards neben dem Vault.
+.SH RÜCKGABEWERT
+0 nach Vorschau oder Ausführung, 1, wenn der Plan Fehler hat, 2 bei falschem
+Aufruf.
+.SH BEISPIELE
+Plan prüfen und ansehen:
+.PP
+.RS
+.B obsidian_ordnen ~/Obsidian_Vault umbau.tsv
+.RE
+.PP
+Eine Plan-Zeile, die eine Notiz in den Ordner Projekte verschiebt und zwei
+Hashtags setzt,
+.B <TAB>
+steht für einen Tabulator:
+.PP
+.RS
+.nf
+Lesesaal <TAB> Projekte/Projekt Lesesaal <TAB> #Projekt #Assistenz
+.fi
+.RE
+.SH SIEHE AUCH
+.BR notiz (1),
+.BR vault\-pruefung (1)
