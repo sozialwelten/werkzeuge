@@ -1,0 +1,37 @@
+.TH CR2 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+cr2 \- alle CR2-Rohdateien im aktuellen Ordner in JPEG umwandeln
+.SH ÜBERSICHT
+.B cr2
+.SH BESCHREIBUNG
+.B cr2
+wandelt jede Datei mit der Endung
+.B .CR2
+oder
+.B .cr2
+im aktuellen Ordner mit
+.BR darktable\-cli (1)
+in ein JPEG gleichen Namens um, aus
+.B IMG_0042.CR2
+wird
+.BR IMG_0042.jpg .
+CR2 ist das Rohdatenformat älterer Canon-Kameras. Unterordner bleiben außen
+vor.
+.PP
+Gibt es das JPEG schon, wird die Datei übersprungen und gemeldet. Ein zweiter
+Aufruf im selben Ordner wandelt also nur Neues um. Die Rohdateien bleiben
+unverändert. Findet
+.B cr2
+keine CR2-Datei, sagt es das.
+.SH VORAUSSETZUNGEN
+.B darktable\-cli
+aus dem Paket darktable.
+.SH BEISPIELE
+.nf
+cd ~/Bilder/2009\-06\-24
+cr2
+.fi
+.SH SIEHE AUCH
+.BR darktable\-cli (1),
+.BR bestand (1)

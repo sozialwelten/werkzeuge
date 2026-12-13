@@ -1,0 +1,101 @@
+.TH JAHRESUEBERSICHT 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+jahresuebersicht \- Jahresübersicht der Konferenzen als PDF im Querformat
+.SH ÜBERSICHT
+.B jahresuebersicht
+.RI [ JAHR \ | \ NOTIZ ]
+.RB [ \-\-aus
+.IR DATEI.pdf ]
+.RB [ \-\-anzeigen ]
+.SH BESCHREIBUNG
+.B jahresuebersicht
+druckt aus einer Konferenzliste im Obsidian-Vault eine Jahresübersicht auf eine
+Seite A4 quer: Monate als Zeilen, Tage als Spalten, jedes Event als getöntes
+Kästchen über seine Tage. Vorbild sind die Jahresübersichten aus der
+Hotellerie, auf denen Messen und Großveranstaltungen eines Jahres auf einer
+Seite stehen.
+.PP
+Ohne Angabe nimmt es die Notiz
+.B "Konferenzen JJJJ"
+mit dem höchsten Jahr im Vault, den
+.B OBSIDIAN_VAULT
+nennt. Mit einer Jahreszahl nimmt es die Notiz dieses Jahres, mit einem Pfad
+genau diese Datei. Das PDF landet neben der Notiz unter gleichem Namen.
+.SS Aufbau der Notiz
+Jeder Abschnitt
+.B "## …"
+ist eine Kategorie. Chaos, FOSS, Fediverse, Netzpolitik und Soziologie haben
+feste Farben und Symbole, andere Überschriften eine Ersatzfarbe ohne Symbol.
+Eine Zeile je Event:
+.PP
+.RS
+.nf
+\- 30.\(en31.01.2027: FOSDEM, Brüssel, ULB Solbosch
+\- 30.09.\(en02.10.2027: Name, Ort
+\- 27.03.2027: Name, Ort (erwartet)
+\- August 2027: Name, Ort (offen)
+.fi
+.RE
+.PP
+Vor dem ersten Komma steht der Name, danach der Ort. Der Zusatz am Zeilenende
+sagt, wie sicher der Termin ist:
+.TP
+ohne Zusatz
+bestätigt, kräftig getönt, durchgezogener Rahmen.
+.TP
+.B (erwartet)
+aus einem festen Rhythmus abgeleitet, etwa von Ostern, gestrichelt.
+.TP
+.B (geschätzt)
+der Vorjahrestermin auf dieselben Wochentage übertragen, blass und gepunktet.
+.TP
+.B (Info)
+grau.
+.PP
+Zeilen mit nur einem Monat, auch mit Anfang, Mitte oder Ende davor, stehen am
+rechten Rand neben dem Monat. Der Abschnitt
+.B "## Calls for Participation"
+mit Zeilen
+.B "\- TT.MM.JJJJ: CfP Name"
+setzt einen Stift in den Tag der Frist,
+.B "## Termin unbekannt"
+erscheint nur in der Legende.
+.SS Darstellung
+Neben jedem Monatsnamen steht ein Symbol der Jahreszeit. Bekannte Events wie
+Camp, Easterhegg, GPN, Congress oder FOSDEM bekommen ein eigenes Symbol,
+erkannt am Namen. Passt ein Name nicht zwischen seine Tage, wird das Kästchen
+breiter. Überschneiden sich zwei, rückt eines in eine zweite Bahn, ist auch
+die belegt, wandert das Event an den rechten Rand. Sonn- und Feiertage sind
+rot, gezählt werden die gesetzlichen Feiertage in Berlin. Zeilen, deren Datum
+das Programm nicht lesen kann, meldet es, statt sie auszulassen.
+.SH OPTIONEN
+.TP
+.BI \-\-aus " DATEI.pdf"
+anderer Ort für das PDF.
+.TP
+.B \-\-anzeigen
+das PDF danach öffnen.
+.TP
+.BR \-h ", " \-\-help
+Kurzbeschreibung zeigen.
+.SH AUSGABE
+Auf dem Terminal stehen die Zahl der Events mit Datum, nur mit Monat, der
+Einreichungsfristen und der Events ohne Termin, dazu wie viele Kästchen im
+Raster und wie viele am Rand stehen.
+.SH UMGEBUNG
+.TP
+.B OBSIDIAN_VAULT
+Pfad des Vaults.
+.SH RÜCKGABEWERT
+0 nach dem PDF, 1, wenn keine Notiz gefunden wird, kein Jahr erkennbar ist,
+reportlab fehlt oder eine Angabe unbekannt ist.
+.SH VORAUSSETZUNGEN
+Python 3 und reportlab, unter Debian und Ubuntu Paket python3-reportlab.
+.SH HERKUNFT
+Die Symbole stammen aus Tabler Icons von Paweł Kuna
+.RI ( https://github.com/tabler/tabler-icons ),
+MIT-Lizenz. Sie sind als Pfade in die Datei eingebettet, das Programm lädt
+nichts nach.
+.SH SIEHE AUCH
+.BR vault\-fristen (1)

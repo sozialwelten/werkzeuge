@@ -1,0 +1,43 @@
+.TH PDF_REDUKTION 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+pdf_reduktion \- PDF durch verlustbehaftete Neukomprimierung verkleinern
+.SH ÜBERSICHT
+.B pdf_reduktion
+.I EINGABE.pdf
+.RI [ AUSGABE.pdf ]
+.RI [ DPI ]
+.SH BESCHREIBUNG
+.B pdf_reduktion
+schreibt eine PDF mit Ghostscript neu und rechnet dabei alle Bilder auf die
+angegebene Auflösung herunter, Standard 90 dpi. Farb- und Graustufenbilder
+werden bikubisch verkleinert, Schwarzweißbilder unterabgetastet. Schriften
+werden eingebettet, auf die benutzten Zeichen beschränkt. Die Ausgabe hat
+PDF-Version 1.3, die Seitenausrichtung bleibt, wie sie ist.
+.PP
+Ohne
+.I AUSGABE.pdf
+geht das Ergebnis auf die Standardausgabe. Wird die Datei nicht kleiner als die
+Eingabe, steht in der Ausgabe eine Kopie des Originals, und eine Meldung geht
+auf die Standardfehlerausgabe.
+.PP
+Verlustbehaftet heißt: Bilder verlieren Schärfe. Bei Scans mit kleiner Schrift
+hilft eine höhere Auflösung, etwa 150 dpi. Digitale Signaturen gehen beim
+Neuschreiben verloren.
+.SH HERKUNFT
+Das Skript ist shrinkpdf von Alfred Klomp
+.RI ( http://www.alfredklomp.com/programming/shrinkpdf ),
+angepasst von Vivek Gite, unter der BSD-3-Clause-Lizenz. Der Lizenztext steht
+in der Datei.
+.SH RÜCKGABEWERT
+0 bei Erfolg, 1 ohne Eingabedatei, sonst der Rückgabewert von Ghostscript.
+.SH BEISPIELE
+.nf
+pdf_reduktion scan.pdf scan_klein.pdf
+pdf_reduktion scan.pdf scan_lesbar.pdf 150
+.fi
+.SH VORAUSSETZUNGEN
+.B gs
+aus dem Paket ghostscript.
+.SH SIEHE AUCH
+.BR gs (1)

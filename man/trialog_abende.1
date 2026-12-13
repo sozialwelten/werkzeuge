@@ -1,0 +1,109 @@
+.TH TRIALOG_ABENDE 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+trialog_abende \- Katalog je Trialog-Abend aus Bestand, Scans, Listen und Website
+.SH ÜBERSICHT
+.B trialog_abende \-\-db
+.I BESTAND.sqlite
+.B \-\-aus
+.I BERICHT.md
+.RB [ \-\-katalog
+.IR SCANS.csv ]
+.RB [ \-\-liste
+.IR ABENDE.md \ …]
+.RB [ \-\-website
+.IR ORDNER ]
+.RB [ \-\-dateien
+.IR ZUORDNUNG.csv ]
+.RB [ \-\-ohne\-kamera
+.IR MODELL \ …]
+.RB [ \-\-schwelle
+.IR ZAHL ]
+.SH BESCHREIBUNG
+.B trialog_abende
+ordnet jedem Trialog-Abend die Dateien zu, die zu ihm gehören: Fotos aus dem
+Bestandskatalog von
+.BR bestand (1),
+die Abendordner, gescannte Blätter aus einem Scankatalog und den Beitrag auf
+der Website mit Nummer und Bildtitel. Der Bericht enthält nur Struktur und
+öffentliche Titel, keine Inhalte der Blätter.
+.SS Woher die Abende kommen
+.IP \(bu 3
+Markdown-Tabellen mit einer Spalte „Datum“ im Format TT.MM.JJJJ und wahlweise
+einer Spalte mit der Kennung,
+.BR \-\-liste ,
+mehrfach möglich.
+.IP \(bu 3
+Ordnernamen mit einem Datum JJMMTT, mit oder ohne vorangestelltes
+.BR ∆ ,
+.BR ∆1 ,
+.B ∆C
+oder
+.B ∆Ort
+und mit oder ohne Zyklus, etwa
+.BR ∆1_090624_1.1 ,
+.BR ∆_090708 ,
+.B 121017_1.23
+oder
+.BR ∆C_170929_0.01 .
+.IP \(bu 3
+Beiträge einer WordPress-Sicherung als JSON,
+.BR \-\-website ,
+mit
+.B posts_*.json
+und
+.BR categories_*.json ,
+etwa aus
+.BR /wp\-json/wp/v2/posts .
+Je Beitrag werden Kennung, Nummer, Bildtitel, Ort und Link übernommen.
+.SS Zusammenführen
+Abende werden über Datum und Zyklus zusammengeführt. Zwei Abende am selben Tag
+bleiben getrennt, wenn ihr Zyklus verschieden ist. Was nicht aus einer Liste
+stammt, wird einem Nachbarn zugeschlagen, wenn derselbe Zyklus innerhalb von
+drei Wochen schon vorkommt. Abende aus Ordnernamen auch am selben Tag oder,
+ohne Zyklus und ohne eigene Fotos, am Tag nach einem Abend. Passt das Datum
+einer Kennung nicht zur Veröffentlichung, wird der Abend über die Adresse des
+Beitrags oder ein berichtigtes Jahr eingeordnet. All das steht im Bericht unter
+„Zu prüfen“, ebenso Nummern, die nicht zur Reihenfolge der Daten passen oder
+auf der Website doppelt vergeben sind.
+.SS Fotos und Scans
+Fotos zählen zu einem Abend, wenn sie ein Kameramodell in den Bilddaten haben
+und zwischen 12 Uhr und 6 Uhr am Morgen danach aufgenommen sind, gleiche
+Inhalte einmal. Scanner nimmt
+.B \-\-ohne\-kamera
+aus. Aus dem Scankatalog kommen Blätter mit passendem Datum oder passender
+Kennung dazu, vermutete Daten werden als unsicher markiert. Tage mit vielen
+Fotos, die keinem Abend zugeordnet sind, nennt der Bericht gesondert.
+.SH OPTIONEN
+.TP
+.BI \-\-db " BESTAND.sqlite"
+Bestandskatalog von
+.BR bestand (1).
+Pflicht.
+.TP
+.BI \-\-aus " BERICHT.md"
+Bericht in Markdown. Pflicht.
+.TP
+.BI \-\-katalog " SCANS.csv"
+Scankatalog mit den Spalten datei_id, kennung, datum_blatt,
+datum_erschlossen und dokumentart.
+.TP
+.BI \-\-liste " ABENDE.md"
+Markdown-Datei mit einer Tabelle der Abende, mehrfach möglich.
+.TP
+.BI \-\-website " ORDNER"
+Ordner mit der WordPress-Sicherung.
+.TP
+.BI \-\-dateien " ZUORDNUNG.csv"
+alle Zuordnungen zusätzlich als CSV.
+.TP
+.BI \-\-ohne\-kamera " MODELL"
+Kameramodell, das nicht als Foto zählt, mehrfach möglich. Voreingestellt ist
+.BR oj_g510n .
+.TP
+.BI \-\-schwelle " ZAHL"
+ab so vielen Fotos gilt ein Tag ohne Abend als auffällig, Standard 20.
+.SH RÜCKGABEWERT
+0 nach dem Bericht, 2 bei falschem Aufruf.
+.SH SIEHE AUCH
+.BR bestand (1)
