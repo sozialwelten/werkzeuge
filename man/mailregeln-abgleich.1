@@ -1,0 +1,90 @@
+.TH MAILREGELN-ABGLEICH 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+mailregeln-abgleich \- Filterregeln von Thunderbird zwischen zwei Rechnern abgleichen
+.SH ÜBERSICHT
+.B mailregeln-abgleich
+.RI [ RECHNER ]
+.br
+.B mailregeln-abgleich \-h
+.SH BESCHREIBUNG
+.B mailregeln-abgleich
+vergleicht die Filterregeln von Thunderbird auf diesem und einem zweiten
+Rechner und kopiert nach Rückfrage die neuere Fassung hinüber. Thunderbird
+speichert die Regeln je Konto in der Datei
+.B msgFilterRules.dat
+im Ordner des Kontos unter
+.BR ImapMail .
+.PP
+Ohne Angabe gilt das Paar
+.B strategy
+und
+.BR medienlabor ,
+jeweils mit dem anderen Rechner. Auf einem anders benannten Rechner muss
+.I RECHNER
+angegeben werden. Der andere Rechner muss per
+.BR ssh (1)
+ohne Passwortabfrage erreichbar sein.
+.SS Profil
+Auf beiden Seiten gilt das Profil, das einen Ordner
+.B ImapMail
+und die jüngste
+.B prefs.js
+hat. Gesucht wird in
+.BR ~/.thunderbird ,
+.B ~/snap/thunderbird/common/.thunderbird
+und
+.BR ~/snap/thunderbird/current/.config/thunderbird .
+.SS Zuordnung der Konten
+Die Ordner unter
+.B ImapMail
+heißen nicht auf jedem Rechner gleich, Thunderbird vergibt sie in der
+Reihenfolge, in der die Konten angelegt wurden. Das Programm liest deshalb aus
+der
+.B prefs.js
+die eingerichteten IMAP-Konten und ordnet sie über Benutzername und Server zu.
+Konten, die nur auf einem Rechner eingerichtet sind, werden genannt und nicht
+angefasst.
+.SS Abgleich
+Für jedes Konto meldet das Programm, ob die Regeln gleich sind. Sind sie
+verschieden, zeigt es den Unterschied als diff und die Änderungszeiten auf
+beiden Seiten und schlägt die neuere Fassung als Quelle vor. Die Änderungszeit
+ist nur ein Hinweis: Thunderbird schreibt die Datei auch neu, wenn ein Ordner
+umbenannt wird. Kopiert wird nur, wenn die Frage mit
+.B j
+beantwortet wird.
+.PP
+Läuft Thunderbird auf dem Zielrechner, wird nicht kopiert. Thunderbird hält die
+Regeln im Speicher und schreibt sie beim Beenden zurück, eine kopierte Datei
+wäre danach wieder überschrieben. Vor jedem Überschreiben legt das Programm die
+bisherige Datei mit Zeitstempel unter
+.B ~/.local/state/mailregeln/
+auf dem Zielrechner ab. Nach dem Kopieren prüft es, ob beide Dateien gleich
+sind.
+.PP
+Am Ende steht eine Zeile mit der Zahl der gleichen, kopierten, übersprungenen
+und nur einseitig eingerichteten Konten.
+.SH OPTIONEN
+.TP
+.BR \-h ", " \-\-hilfe ", " \-\-help
+Zeigt die Kurzbeschreibung aus dem Kopf des Skripts.
+.SH DATEIEN
+.TP
+.B ~/.local/state/mailregeln/ORDNER.JJJJ-MM-TT_HHMMSS.dat
+Sicherung einer überschriebenen
+.B msgFilterRules.dat
+auf dem Zielrechner.
+.SH RÜCKGABEWERT
+0 nach einem Durchlauf, 1, wenn der andere Rechner nicht erreichbar ist oder
+auf einer Seite kein Profil gefunden wird, 2 auf einem unbekannten Rechner
+ohne Angabe von
+.IR RECHNER .
+.SH BEISPIELE
+Auf medienlabor mit strategy abgleichen:
+.PP
+.RS
+.B mailregeln-abgleich
+.RE
+.SH SIEHE AUCH
+.BR post (1),
+.BR repos\-abgleich (1)

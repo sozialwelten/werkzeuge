@@ -1,0 +1,237 @@
+.TH POST 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+post \- Mailablage von Thunderbird durchsuchen und Entwürfe von der Konsole öffnen
+.SH ÜBERSICHT
+.B post suche
+.RI [ BEGRIFF \ …]
+.RB [ \-\-von
+.IR X ]
+.RB [ \-\-an
+.IR X ]
+.RB [ \-\-betreff
+.IR X ]
+.RB [ \-\-text
+.IR X ]
+.RB [ \-\-ordner
+.IR X ]
+.RB [ \-\-seit
+.IR TT.MM.JJJJ ]
+.RB [ \-\-bis
+.IR TT.MM.JJJJ ]
+.RB [ \-n
+.IR ZAHL ]
+.br
+.B post zeige
+.I ID
+.RB [ \-\-kopieren ]
+.br
+.B post anhaenge
+.I ID
+.RB [ \-\-ziel
+.IR ORDNER ]
+.br
+.B post eml
+.I ID
+.RB [ \-\-ziel
+.IR ORDNER ]
+.br
+.B post ordner
+.br
+.B post entwurf \-\-an
+.I ADRESSE
+.RB [ \-\-cc
+.IR ADRESSE ]
+.B \-\-betreff
+.I TEXT
+.RB [ \-\-anhang
+.IR PFAD \ …]
+.RB ( \-z \ |
+.B \-\-text
+.IR DATEI )
+.SH BESCHREIBUNG
+.B post
+liest die Mails, die Thunderbird lokal im mbox-Format speichert, und macht sie
+von der Konsole aus durchsuchbar. Gedacht ist es für die Arbeit mit einer
+Assistenz im Chat: Einzelne Mails lassen sich gezielt zeigen oder in die
+Zwischenablage legen, Entwürfe kommen als Text aus der Zwischenablage zurück
+und öffnen sich in Thunderbird. Gefunden werden nur Mails, die Thunderbird
+offline gespeichert hat.
+.PP
+.B post
+schreibt nie in das Profil von Thunderbird und braucht keine Zugangsdaten.
+Abgeschickt wird immer von Hand in Thunderbird.
+.SS Profil
+Gesucht wird unter
+.BR ~/snap/thunderbird/current/.config/thunderbird ,
+.BR ~/snap/thunderbird/current/.thunderbird ,
+.B ~/.thunderbird
+und im Flatpak-Pfad
+.BR ~/.var/app/org.mozilla.Thunderbird/.thunderbird .
+Gibt es mehrere Profile, gilt das mit der jüngsten
+.BR prefs.js .
+Ein anderes Profil nennt
+.BR POST_PROFIL .
+Konten erscheinen mit ihrem Namen aus der
+.BR prefs.js ,
+Ordnernamen in modifiziertem UTF-7 wie
+.B Entw&APw-rfe
+lesbar als Entwürfe.
+.SS Index
+Beim ersten Aufruf liest
+.B post
+die Kopfzeilen aller Mails und legt einen Index unter
+.B ~/.cache/post/index.json
+an. Bei rund einem Gigabyte Mails dauert das ein bis zwei Minuten. Danach liest
+es nur Ordner neu, die sich geändert haben, und bei angehängten Mails nur den
+neuen Teil. Mails, die gelöscht, aber noch nicht aus dem Ordner komprimiert
+sind, werden übersprungen.
+.SS IDs
+Jede Mail hat eine sechsstellige ID aus der Message-ID und dem Ordner.
+.BR suche
+zeigt sie,
+.BR zeige ,
+.B anhaenge
+und
+.B eml
+nehmen sie. Die ID bleibt gleich, solange die Mail im selben Ordner liegt
+und eine Message-ID hat.
+.SH BEFEHLE
+.TP
+.B suche
+Zeigt passende Mails, die neuesten zuerst, eine Zeile je Mail mit ID, Datum,
+Absender, Betreff und Ordner. In Ordnern namens Sent oder Gesendet steht statt
+des Absenders der Empfänger. Alle Angaben sind Teilzeichenfolgen, Groß- und
+Kleinschreibung zählt nicht, mehrere Angaben müssen alle zutreffen.
+.RS
+.TP
+.I BEGRIFF
+muss in Von, An, Cc oder Betreff vorkommen.
+.TP
+.BI \-\-von " X"
+im Absender.
+.TP
+.BI \-\-an " X"
+in An oder Cc.
+.TP
+.BI \-\-betreff " X"
+im Betreff.
+.TP
+.BI \-\-text " X"
+im Text der Mail. Dafür liest
+.B post
+jede Mail, die die übrigen Angaben erfüllt, das ist langsamer.
+.TP
+.BI \-\-ordner " X"
+im Namen des Ordners, etwa Gesendet oder Rechnungen.
+.TP
+.BI \-\-seit " TT.MM.JJJJ" "\fR, \fP\-\-bis" " TT.MM.JJJJ"
+Zeitraum, beide Tage eingeschlossen.
+.TP
+.BI \-n " ZAHL"
+höchstens so viele Treffer zeigen, Standard 20.
+.RE
+.TP
+.B zeige
+Zeigt Ordner, Datum, Von, An, Cc, Betreff, die Anhänge mit Größe und den Text.
+Ist nur HTML vorhanden, wird es in Text umgewandelt. Fehlt die Angabe des
+Zeichensatzes oder ist sie falsch, versucht
+.B post
+UTF-8 und dann Windows-1252.
+.B \-\-kopieren
+legt alles in die Zwischenablage statt auf den Bildschirm.
+.TP
+.B anhaenge
+Speichert die Anhänge, Standard ist
+.BR ~/Downloads .
+Gibt es eine Datei schon, bekommt die neue eine Nummer, etwa
+.BR "rechnung (1).pdf" .
+.TP
+.B eml
+Speichert die ganze Mail als
+.BR .eml ,
+mit Datum und Betreff im Namen, Standard ist
+.BR ~/Downloads .
+.TP
+.B ordner
+Listet alle Ordner mit der Zahl ihrer Mails.
+.TP
+.B entwurf
+Öffnet einen Entwurf in Thunderbird.
+.B \-\-an
+und
+.B \-\-betreff
+sind Pflicht,
+.B \-\-anhang
+lässt sich wiederholen. Den Text liefert
+.B \-z
+aus der Zwischenablage: erst den Befehl starten, dann den Mailtext kopieren und
+Enter drücken. Alternativ
+.B \-\-text
+mit einer Datei. Vor dem Öffnen prüft
+.BR post ,
+ob die Anhänge existieren, und zeigt Empfänger, Betreff, Anhänge und den Anfang
+des Textes. Über 15 MB Anhänge gibt es einen Hinweis.
+.IP
+Text und Kopien der Anhänge legt
+.B post
+in
+.B ~/snap/thunderbird/common/post-entwurf
+ab, ohne Snap unter
+.BR ~/.cache/post/post-entwurf ,
+weil ein Snap-Thunderbird weder
+.B /tmp
+noch versteckte Ordner lesen darf. Der Ordner wird bei jedem Entwurf neu
+angelegt. Kommas und Apostrophe in Dateinamen werden ersetzt, weil Thunderbird
+sie als Trenner liest. Apostrophe in Adressen und Betreff lehnt
+.B post
+ab. Beginnt der kopierte Text mit einem Codeblock aus dem Chat, bricht
+.B post
+ab. Thunderbird startet im Hintergrund, das Terminal bleibt frei.
+.SH UMGEBUNG
+.TP
+.B POST_PROFIL
+Pfad eines Thunderbird-Profils statt der Suche.
+.TP
+.B XDG_CACHE_HOME
+Ort des Index, Standard
+.BR ~/.cache .
+.SH DATEIEN
+.TP
+.B ~/.cache/post/index.json
+Index der Kopfzeilen.
+.TP
+.B ~/snap/thunderbird/common/post-entwurf/
+Text und Anhänge des zuletzt geöffneten Entwurfs.
+.SH RÜCKGABEWERT
+0 bei Erfolg, 1 mit einer Meldung, etwa ohne Profil, bei unbekannter ID oder
+fehlendem Anhang, 2 bei falschem Aufruf.
+.SH BEISPIELE
+Mails der letzten Woche von einer Bank:
+.PP
+.RS
+.B post suche \-\-von openbank \-\-seit 06.12.2026
+.RE
+.PP
+Eine Mail in die Zwischenablage, um sie im Chat einzufügen:
+.PP
+.RS
+.B post zeige 3f9a1c \-\-kopieren
+.RE
+.PP
+Antwort als Entwurf mit Anhang, Text aus der Zwischenablage:
+.PP
+.RS
+.B post entwurf \-\-an kasse@example.org \-\-betreff "Re: Beleg" \-\-anhang ~/Downloads/beleg.pdf \-z
+.RE
+.SH VORAUSSETZUNGEN
+Python ab 3.9 ohne weitere Pakete, Thunderbird mit offline gespeicherten Mails,
+für die Zwischenablage
+.B wl\-copy
+und
+.B wl\-paste
+aus dem Paket wl-clipboard.
+.SH SIEHE AUCH
+.BR thunderbird (1),
+.BR mailregeln\-abgleich (1),
+.BR mbox\-suche (1)
