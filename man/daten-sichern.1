@@ -38,6 +38,18 @@ Der Datenordner muss ein Einhängepunkt sein, sonst bricht das Programm ab. Ist
 die zweite Platte nicht eingehängt, wäre ihr Ordner nur ein leeres Verzeichnis
 auf der Systemplatte. Dann entfällt die restic-Sicherung, das Textarchiv wird
 trotzdem geschrieben.
+.SS Regelmäßiger Lauf
+.B einrichten
+aus dem Repo installiert
+.B daten\-sichern.timer
+und
+.B daten\-sichern.service
+als Benutzereinheiten von systemd. Der Timer startet die Sicherung täglich um
+21:15 Uhr und holt einen verpassten Lauf nach dem nächsten Hochfahren nach.
+Der Dienst läuft nur, wenn
+.B /mnt/daten
+eingehängt ist, auf anderen Rechnern überspringt systemd ihn. Er läuft mit
+niedriger Priorität für Rechenzeit und Plattenzugriffe.
 .SH OPTIONEN
 .TP
 .B \-\-stand
@@ -92,7 +104,9 @@ und
 daten\-sichern \-\-einrichten
 daten\-sichern
 daten\-sichern \-\-stand
+systemctl \-\-user list\-timers daten\-sichern.timer
 .fi
 .SH SIEHE AUCH
 .BR restic (1),
-.BR ablage_bericht (1)
+.BR ablage_bericht (1),
+.BR systemd.timer (5)

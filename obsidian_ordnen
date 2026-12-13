@@ -10,7 +10,7 @@ PLAN.tsv hat je Zeile drei Spalten, getrennt durch Tabulatoren:
 
 Pfade relativ zum Vault, ohne „.md“. Ist der neue Pfad leer, bleibt die Datei, wo
 sie ist. Die Hashtags (durch Leerzeichen getrennt, mit #) stehen danach in der
-letzten Zeile der Datei; eine vorhandene Hashtag-Zeile am Ende wird ersetzt.
+letzten Zeile der Datei; eine vorhandene Hashtag-Zeile am Ende wird ergänzt.
 Zeilen, die mit # beginnen, sind Kommentare.
 
 Beim Ausführen geschieht dies:
