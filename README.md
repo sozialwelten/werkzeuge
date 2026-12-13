@@ -241,7 +241,7 @@ Kleine Shell-Aliase, die auf allen Rechnern gelten sollen. Einbinden mit einer Z
 
     [ -f ~/Arbeitsmappe_Lokal/Code/werkzeuge/aliase ] && . ~/Arbeitsmappe_Lokal/Code/werkzeuge/aliase
 
-Gebraucht werden je nach Alias `nmcli`, `cava`, `arecord`, `toot` und `play` (Paket `sox`). Die tmux-Befehle `sitzung`, `sitzungen` und `ausgabe` beschreibt der Abschnitt tmux, `matrix` der Abschnitt matrix-senden.
+Gebraucht werden je nach Alias `nmcli`, `cava`, `arecord`, `toot` und `play` (Paket `sox`). `temps` zeigt Temperaturen alle 2 Sekunden mit `sensors` (Paket `lm-sensors`), ohne das Paket die Fühler aus `/sys/class/thermal`, und die Grafikkarten nur, wo `nvidia-smi` vorhanden ist. Die tmux-Befehle `sitzung`, `sitzungen` und `ausgabe` beschreibt der Abschnitt tmux, `matrix` der Abschnitt matrix-senden.
 
 ## trialog_abende
 

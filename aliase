@@ -102,3 +102,22 @@ _github_beitraege() {
   echo "Einzelner PR: gh pr view NUMMER -R BESITZER/REPO --comments, Tests: gh pr checks NUMMER -R BESITZER/REPO"
 }
 alias github-beitraege='_github_beitraege'
+
+# temps: Temperaturen alle 2 s, auf jedem Rechner das, was es dort gibt. Mit sensors (Paket lm-sensors)
+# Prozessor und Lüfter, sonst die Fühler aus /sys/class/thermal; mit nvidia-smi dazu die Grafikkarten.
+# Auf medienlabor: fan1 = CPUFAN1 (Prozessor), fan2 = SYSFAN1 (Gehäuse), pwm2 = Regelung des Gehäuselüfters
+_temps_anzeige() {
+    if command -v sensors >/dev/null; then
+        sensors | grep -E "Package|Core [0-9]+:|^fan[12]:|^pwm2:" | sed -E -e 's/^fan1: +/Lüfter Prozessor:  /' -e 's/^fan2: +/Lüfter Gehäuse:    /' -e 's/^pwm2: +/Regelung Gehäuse:  /'
+    else
+        for z in /sys/class/thermal/thermal_zone*; do
+            [ -r "$z/temp" ] && printf '%-22s %3d °C\n' "$(cat "$z/type")" "$(( $(cat "$z/temp") / 1000 ))"
+        done
+    fi
+    if command -v nvidia-smi >/dev/null; then
+        echo
+        nvidia-smi --query-gpu=index,temperature.gpu,utilization.gpu,power.draw,memory.used --format=csv
+    fi
+}
+_temps() { export -f _temps_anzeige; watch -n2 -x bash -c _temps_anzeige; }
+alias temps='_temps'
