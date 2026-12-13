@@ -1,0 +1,50 @@
+.TH TONSPUR 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+tonspur \- Tonspur verlustfrei aus Videodateien ziehen
+.SH ÜBERSICHT
+.B tonspur
+.I VIDEO
+.RI [ VIDEO \ …]
+.br
+.B tonspur \-h
+.SH BESCHREIBUNG
+.B tonspur
+zieht aus jeder angegebenen Videodatei die Tonspur heraus und legt sie als
+.B .m4a
+ab. Das Bild wird verworfen, der Ton unverändert übernommen. Es wird nichts
+neu kodiert, daher geht das schnell und ohne Verlust an Qualität.
+.PP
+Das Ziel ergibt sich aus der Ordnerordnung: neben dem Ordner, in dem das Video
+liegt, muss ein Ordner
+.B audio
+stehen. Aus
+.B Projekt/video/aufnahme.mkv
+wird
+.BR Projekt/audio/aufnahme.m4a .
+Fehlt der Ordner
+.BR audio ,
+wird die Datei übersprungen und gemeldet. Das Programm legt keine Ordner an.
+.PP
+Eine Datei, die im Ziel schon liegt, wird nicht überschrieben.
+.SH GRENZEN
+Der Container m4a nimmt nicht jedes Tonformat auf. AAC, wie es OBS und die
+meisten Kameras aufzeichnen, geht. Liegt der Ton als Opus, FLAC oder PCM vor,
+bricht
+.BR ffmpeg (1)
+für diese Datei mit einer Fehlermeldung ab. Welches Format eine Datei hat,
+zeigt
+.B ffprobe \-hide_banner
+.IR VIDEO .
+.SH RÜCKGABEWERT
+0, wenn alle Dateien verarbeitet wurden, 1, wenn mindestens eine übersprungen
+wurde oder fehlschlug, 2 bei Aufruf ohne Datei.
+.SH BEISPIELE
+Alle Aufnahmen eines Ordners:
+.PP
+.RS
+.B tonspur ~/Videos/Vortrag/video/*.mkv
+.RE
+.SH SIEHE AUCH
+.BR ffmpeg (1),
+.BR noscribe (1)

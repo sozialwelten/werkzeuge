@@ -1,0 +1,21 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# tonspur: Tonspur verlustfrei aus Videodateien ziehen, Ziel ist der Ordner
+# audio neben dem Videoordner. Ausführlich in man tonspur.
+if [ $# -eq 0 ] || [ "$1" = -h ] || [ "$1" = --help ]; then
+  echo "Aufruf: tonspur VIDEO [VIDEO …]"
+  echo "Legt VIDEO als .m4a in ../audio neben dem Videoordner ab, ohne neu zu kodieren."
+  [ $# -eq 0 ] && exit 2 || exit 0
+fi
+fehler=0
+for v in "$@"; do
+  if [ ! -f "$v" ]; then
+    echo "Keine Datei: $v, übersprungen" >&2; fehler=1; continue
+  fi
+  d="$(dirname "$(realpath "$v")")/../audio"
+  if [ ! -d "$d" ]; then
+    echo "Kein audio-Ordner neben $v, übersprungen" >&2; fehler=1; continue
+  fi
+  ffmpeg -hide_banner -n -i "$v" -vn -acodec copy "$d/$(basename "${v%.*}").m4a" || fehler=1
+done
+exit $fehler

@@ -1,0 +1,49 @@
+.TH NOSCRIBE 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+noscribe \- noScribe aus seiner Installation mit eigener venv starten
+.SH ÜBERSICHT
+.B noscribe
+.RI [ ARGUMENTE ]
+.SH BESCHREIBUNG
+.B noscribe
+startet noScribe, ein Programm zur lokalen Transkription von Audiodateien mit
+Erkennung der Sprechenden. noScribe selbst gehört nicht zu diesem Repo. Es
+stammt von Kai Dröge, steht unter der GPL-3.0 und liegt unter
+.UR https://github.com/kaixxx/noScribe
+.UE .
+.PP
+noScribe wird als Quellcode in einen eigenen Ordner gelegt und bekommt dort
+eine eigene Python-Umgebung (venv), damit seine Abhängigkeiten nicht mit
+denen des Systems kollidieren. Wie das geht, steht in der Anleitung des
+Projekts.
+.B noscribe
+aktiviert diese Umgebung, setzt den Suchpfad für Python auf den
+Installationsordner und ruft
+.B python \-m noScribe
+auf. Alle Argumente gehen unverändert an noScribe.
+.PP
+noScribe startet im aktuellen Ordner, sein Dateidialog beginnt also dort.
+Einen festen Startordner setzt
+.BR NOSCRIBE_ORDNER .
+.SH UMGEBUNG
+.TP
+.B NOSCRIBE_DIR
+Installationsordner von noScribe mit der venv im Unterordner
+.BR venv .
+Standard:
+.BR ~/opt/noScribe .
+.TP
+.B NOSCRIBE_ORDNER
+Ordner, in dem noScribe startet. Ohne Angabe der aktuelle Ordner.
+.SH RÜCKGABEWERT
+1, wenn keine Installation gefunden wird oder der Startordner fehlt, sonst
+der Rückgabewert von noScribe.
+.SH BEISPIELE
+Start im Audio-Ordner eines Projekts:
+.PP
+.RS
+.B NOSCRIBE_ORDNER=/mnt/daten/colloquium/audio noscribe
+.RE
+.SH SIEHE AUCH
+.BR tonspur (1)

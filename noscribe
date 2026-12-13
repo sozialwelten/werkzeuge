@@ -1,0 +1,18 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# noscribe: startet noScribe (https://github.com/kaixxx/noScribe, GPL-3.0)
+# aus seiner Installation mit eigener venv. Ausführlich in man noscribe.
+#   NOSCRIBE_DIR     Installationsordner, Standard ~/opt/noScribe
+#   NOSCRIBE_ORDNER  Ordner, in dem noScribe startet, Standard der aktuelle
+dir="${NOSCRIBE_DIR:-$HOME/opt/noScribe}"
+if [ ! -f "$dir/venv/bin/activate" ]; then
+  echo "noscribe: keine noScribe-Installation mit venv unter $dir gefunden." >&2
+  echo "Einen anderen Ort nennt NOSCRIBE_DIR, Einzelheiten in man noscribe." >&2
+  exit 1
+fi
+if [ -n "${NOSCRIBE_ORDNER:-}" ]; then
+  cd "$NOSCRIBE_ORDNER" || { echo "noscribe: Ordner $NOSCRIBE_ORDNER nicht gefunden." >&2; exit 1; }
+fi
+source "$dir/venv/bin/activate"
+export PYTHONPATH="$dir"
+exec python -m noScribe "$@"
