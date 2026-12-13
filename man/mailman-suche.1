@@ -1,7 +1,7 @@
 .TH MAILMAN-SUCHE 1 "Dezember 2026" "werkzeuge" "Eigene Werkzeuge"
 .nh
 .SH NAME
-mailman-suche \- abonnierte Mailinglisten einzeln oder gemeinsam durchsuchen
+mailman-suche \- abonnierte Mailinglisten einzeln oder gemeinsam durchsuchen und ihre Archive aktualisieren
 .SH ÜBERSICHT
 .B mailman-suche
 .br
@@ -16,6 +16,12 @@ mailman-suche \- abonnierte Mailinglisten einzeln oder gemeinsam durchsuchen
 .BR \-b " | " \-i ]
 .I BEGRIFF
 .RI [ PRÄFIX ]
+.br
+.B mailman-suche holen
+.RI [ LISTE [, LISTE ...]
+|
+.BR alle ]
+.RB [ \-a ]
 .SH BESCHREIBUNG
 .B mailman-suche
 durchsucht die Archive von Mailinglisten, die im Listenverzeichnis
@@ -45,6 +51,13 @@ Ohne Argumente zeigt
 .B mailman-suche
 eine Übersicht: jede Liste mit Freigabe, Anzahl der Archivdateien und jüngster
 Datei. Fehlt ein Archivordner, steht das dort.
+.PP
+Mit
+.B holen
+bringt
+.B mailman-suche
+die Archive auf den aktuellen Stand, siehe
+.BR AKTUALISIEREN .
 .SH ARGUMENTE
 .TP
 .IR LISTE [, LISTE ...]
@@ -132,6 +145,31 @@ sich kombinieren, etwa
 .B \-r \-b
 oder
 .BR "\-r \-i" .
+.SH AKTUALISIEREN
+.B mailman-suche holen
+ruft für jede gewählte Liste
+.BR mailman\-archiv\-holen (1)
+auf, mit den Angaben
+.BR archiv ,
+.B ordner
+und, falls vorhanden,
+.B benutzer
+aus dem Listenverzeichnis. Ohne Angabe sind das alle Listen. Geladen wird nur,
+was neu ist, dazu jedes Mal die neueste Datei, weil sie noch wächst. Bei einer
+Liste mit
+.B benutzer
+fragt
+.B mailman-archiv-holen
+das Listenpasswort verdeckt ab.
+.PP
+Listen ohne
+.B archiv
+werden übersprungen und am Ende genannt. Schlägt der Abruf einer Liste fehl,
+geht es mit der nächsten weiter. Die fehlgeschlagenen stehen am Ende, der
+Rückgabewert ist dann 1.
+.TP
+.B \-a
+Alle Dateien neu laden, nicht nur die neuen.
 .SH FREIGABE
 Jede Liste hat im Listenverzeichnis eine Freigabe.
 .B chat
@@ -184,12 +222,26 @@ Standard ist
 .B name
 Ausgeschriebener Name, nur zur Information.
 .TP
-.BR archiv ", " benutzer
-Übersichtsseite des Archivs und Abo-Adresse für
-.BR mailman-archiv-holen ,
-nur zur Information.
+.B archiv
+Übersichtsseite des Archivs, bei öffentlichen Listen
+.IR .../pipermail/LISTE/ ,
+bei privaten
+.IR .../mailman/private/LISTE/ .
+Gebraucht von
+.BR holen .
+Fehlt die Angabe, lässt
+.B holen
+die Liste aus.
+.TP
+.B benutzer
+Mailadresse des Abos, nur bei privaten Archiven. Das Passwort steht nie im
+Listenverzeichnis.
 .PP
-Eine Vorlage liegt im Repo als
+Die Kurznamen
+.B holen
+und
+.B alle
+sind für Befehle reserviert. Eine Vorlage liegt im Repo als
 .IR mailman-listen.beispiel.toml .
 .SH BEISPIELE
 .TP
@@ -216,6 +268,13 @@ Nur freigegebene Listen, etwa für eine Auswertung im Chat.
 .TP
 .B mailman-suche afra \-v \-\-ohne\-zitate werkstatt > ~/Downloads/werkstatt.txt
 Ganze Mails ohne Zitate in eine Datei schreiben.
+.TP
+.B mailman-suche holen
+Alle Archive auf den aktuellen Stand bringen, am besten vor einer größeren
+Suche.
+.TP
+.B mailman-suche holen freifunk
+Nur ein Archiv aktualisieren.
 .SH DATEIEN
 .TP
 .I ~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml
@@ -226,11 +285,15 @@ gleich.
 .B MAILMAN_LISTEN
 Anderer Ort für das Listenverzeichnis.
 .SH RÜCKGABEWERT
-0 nach einer Suche, auch ohne Treffer. 1 bei unbekannter Liste, fehlendem
-oder fehlerhaftem Listenverzeichnis oder wenn keine Liste übrig bleibt.
+0 nach einer Suche, auch ohne Treffer, und nach
+.BR holen ,
+wenn kein Abruf fehlgeschlagen ist. 1 bei unbekannter Liste, fehlendem oder
+fehlerhaftem Listenverzeichnis, wenn keine Liste übrig bleibt oder wenn bei
+.B holen
+ein Abruf fehlgeschlagen ist.
 .SH SIEHE AUCH
-.BR mbox-suche ,
-.BR mailman-archiv-holen ,
+.BR mbox\-suche (1),
+.BR mailman\-archiv\-holen (1),
 .BR fzf (1),
 .BR less (1)
 .PP

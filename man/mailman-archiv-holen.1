@@ -1,0 +1,79 @@
+.TH MAILMAN-ARCHIV-HOLEN 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+mailman-archiv-holen \- Archiv einer Mailman-2-Liste herunterladen, auch private Archive
+.SH ÜBERSICHT
+.B mailman-archiv-holen
+.RB [ \-a ]
+.I ARCHIV-URL ZIELORDNER
+.RI [ BENUTZER ]
+.br
+.B mailman-archiv-holen \-h
+.SH BESCHREIBUNG
+.B mailman-archiv-holen
+lädt das Archiv einer Mailingliste, die mit Mailman 2 läuft, und legt es so ab,
+dass
+.BR mbox\-suche (1)
+und
+.BR mailman\-suche (1)
+es durchsuchen können.
+.PP
+Mailman 2 bietet sein Archiv als Übersichtsseite an, auf der je Monat oder je
+Quartal eine gepackte Textdatei verlinkt ist, etwa
+.BR 2026\-November.txt.gz .
+Das Programm lädt jede dieser Dateien und entpackt sie als
+.B .txt
+in den Zielordner. Jede Datei ist ein mbox-Archiv mit allen Mails des Zeitraums.
+.PP
+Beim nächsten Aufruf werden Dateien, die schon im Zielordner liegen,
+übersprungen. Nur die neueste wird jedes Mal neu geladen, weil sie noch wächst.
+Ein erneuter Aufruf bringt ein Archiv also auf den aktuellen Stand und lädt nur
+das Nötige.
+.PP
+Listen mit Mailman 3 und HyperKitty bieten ihr Archiv anders an und gehen mit
+diesem Programm nicht.
+.SH ARGUMENTE
+.TP
+.I ARCHIV-URL
+Die Übersichtsseite des Archivs. Bei einem öffentlichen Archiv endet sie auf
+.BR /pipermail/LISTE/ ,
+bei einem privaten auf
+.BR /mailman/private/LISTE/ .
+.TP
+.I ZIELORDNER
+Ordner für die entpackten Archivdateien. Fehlt er, wird er angelegt.
+.TP
+.I BENUTZER
+Nur bei privaten Archiven: die Mailadresse, mit der die Liste abonniert ist.
+Das Listenpasswort fragt das Programm verdeckt ab. Es steht nie auf der
+Befehlszeile und wird nicht gespeichert. Die Sitzung gilt nur für diesen Aufruf
+und wird am Ende gelöscht.
+.SH OPTIONEN
+.TP
+.B \-a
+Alle Dateien neu laden, auch die schon vorhandenen. Muss als erstes Argument
+stehen.
+.TP
+.BR \-h ", " \-\-help
+Kurzhilfe, ebenso ein Aufruf ohne Argumente.
+.SH BEISPIELE
+.TP
+.B mailman\-archiv\-holen https://lists.berlin.freifunk.net/pipermail/berlin/ ~/Archive/freifunk\-archiv
+Ein öffentliches Archiv vollständig laden oder auf den aktuellen Stand bringen.
+.TP
+.B mailman\-archiv\-holen https://example.org/mailman/private/team/ ~/Archive/team\-archiv ich@example.org
+Ein privates Archiv laden, das Passwort wird abgefragt.
+.TP
+.B mailman\-suche holen
+Alle Listen aus dem Listenverzeichnis auf einmal aktualisieren, siehe
+.BR mailman\-suche (1).
+.SH RÜCKGABEWERT
+0 bei Erfolg. 1, wenn auf der Übersichtsseite keine Archivdateien zu finden
+sind, meist wegen einer falschen Adresse oder eines falschen Passworts. Bricht
+ein Download ab, endet das Programm mit dem Fehlercode von
+.BR curl (1).
+Bis dahin geladene Dateien bleiben liegen.
+.SH SIEHE AUCH
+.BR mailman\-suche (1),
+.BR mbox\-suche (1),
+.BR curl (1)

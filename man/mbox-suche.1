@@ -1,0 +1,178 @@
+.TH MBOX-SUCHE 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+mbox-suche \- Mailarchive im mbox-Format durchsuchen, auf Wunsch interaktiv mit fzf
+.SH ÜBERSICHT
+.B mbox-suche
+.RB [ \-o
+.RI [ NAME\fB=\fR] ORDNER " ...]"
+.RB [ \-r ]
+.RB [ \-v " [" \-\-ohne\-zitate "] | " \-k
+.IR N " | " \fB\-b\fR " | " \fB\-i\fR ]
+.I BEGRIFF
+.RI [ PRÄFIX ]
+.br
+.B mbox-suche \-h
+.SH BESCHREIBUNG
+.B mbox-suche
+durchsucht Archivdateien im mbox-Format, etwa die Monatsarchive einer
+Mailman-Liste wie
+.BR 2024\-March.txt .
+Gesucht wird im Betreff, im Absender mit Name und Adresse und im Text der Mail.
+Vom Text zählen nur die Teile vom Typ text/plain, Anhänge bleiben außen vor.
+.PP
+Ohne Option gibt
+.B mbox-suche
+je Treffer eine Zeile
+.I "Datum | Absender | Betreff"
+aus und darunter, eingerückt, die erste Zeile des Textes mit dem Begriff.
+Zitierte Zeilen, die mit
+.B >
+beginnen, werden dabei übersprungen. Am Ende steht die Zahl der Treffer. Im
+Terminal ist der Begriff farbig hervorgehoben.
+.PP
+Die Treffer kommen chronologisch, von der ältesten Archivdatei zur neuesten. Das
+Datum stammt aus dem Kopf der Mail. Fehlt es, steht dort der Name der
+Archivdatei.
+.PP
+Für die Listen aus dem Listenverzeichnis ist
+.BR mailman\-suche (1)
+der bequemere Weg. Es ruft
+.B mbox-suche
+mit den passenden Ordnern auf und reicht alle Optionen durch.
+.SH ARGUMENTE
+.TP
+.I BEGRIFF
+Ein regulärer Ausdruck nach Python, ohne Unterscheidung von Groß- und
+Kleinschreibung. Ein einzelnes Wort genügt. Mehrere Wörter oder Zeichen wie
+.B |
+gehören in Anführungszeichen, etwa
+.BR \(dqKasse|Finanzen\(dq .
+.TP
+.I PRÄFIX
+Grenzt die Archivdateien über den Anfang ihres Namens ein, etwa
+.B 2019
+für ein Jahr oder
+.B 2019\-March
+für einen Monat. Ohne
+.I PRÄFIX
+werden alle Dateien durchsucht.
+.SH OPTIONEN
+Alle Optionen stehen vor
+.IR BEGRIFF .
+.TP
+.BR \-o " [\fINAME\fB=\fR]\fIORDNER\fR"
+Ordner mit den Archivdateien, gelesen werden Dateien mit der Endung
+.B .txt
+oder
+.BR .mbox .
+Ohne
+.B \-o
+gilt die Umgebungsvariable
+.BR MBOX_ARCHIV .
+.B \-o
+darf mehrfach stehen. Dann werden alle Ordner gemeinsam durchsucht, die Treffer
+nach dem Datum der Mail gemischt, und jede Zeile beginnt mit dem Namen ihres
+Ordners in eckigen Klammern, etwa
+.BR [circle] .
+Der Name ist der Ordnername ohne die Endung
+.BR \-archiv .
+Mit
+.IB NAME = ORDNER
+lässt er sich selbst festlegen. Ein
+.B =
+zählt dabei nur, wenn davor weder
+.B /
+steht noch
+.BR ~ .
+.TP
+.B \-r
+Neueste Treffer zuerst statt chronologisch.
+.TP
+.B \-v
+Ganze Mails ausgeben statt einer Zeile je Treffer, getrennt durch eine Linie.
+.TP
+.B \-\-ohne\-zitate
+Nur mit
+.BR \-v :
+zitierte Zeilen weglassen, die mit
+.B >
+beginnen.
+.TP
+.BI \-k " N"
+Alle Fundstellen je Mail mit
+.I N
+Zeilen Umgebung davor und danach, ohne Zitate. Zwischen getrennten Stellen steht
+.BR [...] .
+.TP
+.B \-b
+Überblick über die Themen: je Zeile Datum und Betreff, jeder Betreff nur einmal.
+Vorsilben wie
+.BR Re: ,
+.BR AW: ,
+.B WG:
+oder
+.B Fwd:
+und Listenkennungen in eckigen Klammern werden dafür entfernt, sodass ein ganzer
+Thread als eine Zeile erscheint. Am Ende stehen die Zahl der Treffer und der
+Betreffe.
+.TP
+.B \-i
+Interaktiv: Die Trefferliste öffnet sich in
+.BR fzf (1)
+mit einer Vorschau der Mail rechts. Tippen filtert die Liste weiter.
+.B Enter
+oder ein Doppelklick öffnet die Mail in
+.BR less (1),
+.B q
+führt zurück zur Liste,
+.B Esc
+beendet. Braucht
+.BR fzf .
+.TP
+.BR \-h ", " \-\-help
+Kurzhilfe.
+.SH BEISPIELE
+.TP
+.B mbox\-suche \-o ~/Archive/circle\-archiv Kasse
+Alle Mails einer Liste, in denen
+.B Kasse
+vorkommt, je Treffer eine Zeile.
+.TP
+.B mbox\-suche \-o ~/Archive/circle\-archiv \-b Satzung 2025
+Welche Themen 2025 die Satzung berührt haben, jeder Thread einmal.
+.TP
+.B mbox\-suche \-o ~/Archive/circle\-archiv \-k 3 Sozialwelten
+Jede Stelle, an der
+.B Sozialwelten
+genannt wird, mit drei Zeilen Umgebung.
+.TP
+.B mbox\-suche \-o circle=~/A/circle\-archiv \-o afra=~/A/afra\-archiv \-r Kasse
+Zwei Listen gemeinsam, neueste Treffer zuerst.
+.TP
+.B mbox\-suche \-o ~/Archive/circle\-archiv \-i Awareness
+Treffer zum Durchblättern in
+.BR fzf .
+.SH UMGEBUNG
+.TP
+.B MBOX_ARCHIV
+Archivordner, wenn kein
+.B \-o
+angegeben ist.
+.PP
+.B MBOX_SUCHE_MUSTER
+und
+.B MBOX_SUCHE_FARBE
+setzt
+.B mbox-suche
+selbst für die Vorschau in
+.BR fzf .
+Von Hand braucht es sie nicht.
+.SH RÜCKGABEWERT
+0, auch wenn es keine Treffer gibt. 1 bei einer unbekannten Option, fehlendem
+Begriff oder einem Ordner, den es nicht gibt.
+.SH SIEHE AUCH
+.BR mailman\-suche (1),
+.BR mailman\-archiv\-holen (1),
+.BR fzf (1),
+.BR less (1)

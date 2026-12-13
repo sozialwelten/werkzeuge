@@ -4,6 +4,8 @@
 Aufruf:
   mailman-suche                                   Übersicht aller Listen
   mailman-suche [--chat] LISTE[,LISTE...]|alle [mbox-suche-Optionen] BEGRIFF [PRÄFIX]
+  mailman-suche holen [LISTE[,LISTE...]|alle] [-a]
+                                                  Archive aktualisieren
 
 Die Listen stehen in mailman-listen.toml (Ort: Umgebungsvariable MAILMAN_LISTEN,
 sonst ~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml).
@@ -12,6 +14,10 @@ Die Suche selbst übernimmt mbox-suche, alle seine Optionen gelten unverändert:
 den Listennamen, etwa [circle].
 
   --chat   nur Listen mit freigabe = "chat" durchsuchen
+
+holen ruft für jede gewählte Liste mailman-archiv-holen mit archiv, ordner und
+benutzer aus dem Listenverzeichnis auf, ohne Angabe für alle Listen. Listen
+ohne archiv werden übersprungen. -a lädt alle Dateien neu statt nur die neuen.
   -h       diese Hilfe; ausführlich: man mailman-suche
 """
 import glob
@@ -41,6 +47,8 @@ def verzeichnis_laden():
         freigabe = eintrag.get('freigabe', 'lokal')
         if freigabe not in FREIGABEN:
             sys.exit(f'Liste [{kurz}] in {pfad}: freigabe muss "chat" oder "lokal" sein, nicht "{freigabe}"')
+        if kurz in ('holen', 'alle'):
+            sys.exit(f'Liste [{kurz}] in {pfad}: der Name ist für einen Befehl reserviert')
         listen[kurz] = dict(eintrag, freigabe=freigabe, ordner=os.path.expanduser(eintrag['ordner']))
     return pfad, listen
 
@@ -100,12 +108,50 @@ def auswahl(angabe, listen, nur_chat):
     return namen
 
 
+def holen(listen, rest):
+    alle_neu = '-a' in rest
+    rest = [r for r in rest if r != '-a']
+    falsch = [r for r in rest if r.startswith('-')]
+    if falsch or len(rest) > 1:
+        sys.exit('Aufruf: mailman-suche holen [LISTE[,LISTE...]|alle] [-a]')
+    angabe = rest[0] if rest else 'alle'
+    if angabe == 'alle':
+        namen = list(listen)
+    else:
+        namen = [n for n in angabe.split(',') if n]
+        unbekannt = [n for n in namen if n not in listen]
+        if unbekannt:
+            sys.exit(f'Unbekannte Liste: {", ".join(unbekannt)}\nBekannt: {", ".join(listen)}')
+    werkzeug = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'mailman-archiv-holen')
+    if not os.access(werkzeug, os.X_OK):
+        sys.exit(f'mailman-archiv-holen fehlt oder ist nicht ausführbar: {werkzeug}')
+    ohne, fehler = [], []
+    for n in namen:
+        e = listen[n]
+        if not e.get('archiv'):
+            ohne.append(n)
+            continue
+        print(f'== {n}: {e["archiv"]}', flush=True)
+        befehl = [werkzeug] + (['-a'] if alle_neu else []) + [e['archiv'], e['ordner']]
+        if e.get('benutzer'):
+            befehl.append(e['benutzer'])
+        if subprocess.run(befehl).returncode:
+            fehler.append(n)
+    if ohne:
+        print(f'Ohne Angabe archiv im Listenverzeichnis, übersprungen: {", ".join(ohne)}', file=sys.stderr)
+    if fehler:
+        sys.exit(f'Nicht aktualisiert: {", ".join(fehler)}')
+
+
 def main():
     args = sys.argv[1:]
     if args[:1] in (['-h'], ['--help']):
         print(__doc__.strip())
         return
     pfad, listen = verzeichnis_laden()
+    if args[:1] == ['holen']:
+        holen(listen, args[1:])
+        return
     nur_chat = False
     if args[:1] == ['--chat']:
         nur_chat = True
