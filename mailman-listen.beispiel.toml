@@ -1,6 +1,6 @@
 # Listenverzeichnis für mailman-suche.
-# Kopie ablegen unter ~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml
-# oder einen anderen Ort in der Umgebungsvariable MAILMAN_LISTEN angeben.
+# Kopie an einem eigenen Ort ablegen, am besten in einem Ordner, der auf allen Rechnern gleich ist,
+# und den Pfad in der Umgebungsvariable MAILMAN_LISTEN angeben.
 #
 # Je Liste ein Abschnitt. Der Abschnittsname ist der Kurzname für den Aufruf,
 # etwa: mailman-suche beispiel -i suchbegriff

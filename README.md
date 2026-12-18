@@ -113,7 +113,7 @@ Die Zugangsdaten liegen in `~/.local/state/matrix-commander-rs` (`credentials.js
 
 Enable Banking vermittelt den Zugriff auf Konten nach PSD2. Im kostenlosen eingeschränkten Modus lassen sich nur eigene, mit der Anwendung verknüpfte Konten abrufen. Die Anwendung wird im Kontrollzentrum von Enable Banking angelegt, der private Schlüssel liegt nur lokal unter `~/.config/kontoabruf/APPLICATION_ID.pem` mit Rechten 600 und gehört in kein Repo. Daraus baut das Programm für jede Anfrage ein kurzlebiges, mit `openssl` signiertes JWT.
 
-`anmelden` holt die Zustimmung bei der Bank ein, gültig bis zu 180 Tage. Es gibt eine Adresse aus, die im Browser geöffnet wird, und erwartet danach die Adresse, auf die die Bank zurückleitet. Einstellungen und Sitzung stehen in `kontoabruf.json` im Ordner der Kontoexporte, Standard `~/Nextcloud/Wolkenstadt/Dokumente/Finanzen/Santander`, änderbar mit `KONTOABRUF_ORDNER`. `rohdaten` speichert Umsätze und Salden als JSON unter `~/.local/state/kontoabruf`, Standard sind die letzten 30 Tage.
+`anmelden` holt die Zustimmung bei der Bank ein, gültig bis zu 180 Tage. Es gibt eine Adresse aus, die im Browser geöffnet wird, und erwartet danach die Adresse, auf die die Bank zurückleitet. Einstellungen und Sitzung stehen in `kontoabruf.json` im Ordner der Kontoexporte, den `KONTOABRUF_ORDNER` nennt (siehe Persönliche Pfade). `rohdaten` speichert Umsätze und Salden als JSON unter `~/.local/state/kontoabruf`, Standard sind die letzten 30 Tage.
 
 `csv` schreibt die gebuchten Umsätze der neuesten Rohdaten als `kontoabruf_VON_BIS.csv` in den CSV-Ordner, Standard `CSV` im Ordner der Kontoexporte, änderbar mit `KONTOABRUF_CSV`. Weil die Bank keinen Saldo nach jeder Buchung liefert, setzt es am Schlusssaldo des letzten Tages an, den die vorhandenen Exporte enthalten, und rechnet von dort fort. Buchungen dieses Tages, die schon im Export stehen, werden übersprungen. Vorher vergleicht es jeden Tag, der in beiden Quellen steht, Betrag für Betrag und mit den Tagessalden. Am Ende muss einer der Salden herauskommen, die die Bank meldet. Passt etwas nicht, schreibt es nichts und nennt die Stelle. Vorgemerkte Umsätze bleiben draußen. Der Verwendungszweck wird wie bei Santander aufgebaut, damit Namen und Kategorien der Regeldatei von `kontoauswertung` weiter greifen.
 
@@ -139,7 +139,7 @@ Fehlt ein Repo auf einem Rechner, auf den es laut Liste gehört, wird es vom and
 
 Ein Rechner ohne `ssh-agent` in der ssh-Sitzung erreicht origin nicht selbst. Deshalb trägt das Werkzeug dort auch den Stand von origin nach (`refs/remotes/origin/ZWEIG`), sobald origin nachweislich auf dem abgeglichenen Commit steht. Ist der andere Rechner nicht erreichbar, wird nur mit origin abgeglichen. Alle ssh-Verbindungen zum anderen Rechner laufen über eine gemeinsame Verbindung (`ControlMaster`), die eine Minute nach dem Lauf schließt.
 
-Die Liste ist eine TOML-Datei, Standard `~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/repos-abgleich.toml`, änderbar mit `--liste` oder `REPOS_ABGLEICH_LISTE`. Sie liegt in der Nextcloud, damit beide Rechner dieselbe lesen. Pfade gelten relativ zum Home-Verzeichnis und sind auf beiden Rechnern gleich. Den Namen dieses Rechners liefert `hostname`, ersetzen lässt er sich mit `REPOS_ABGLEICH_RECHNER`.
+Die Liste ist eine TOML-Datei, die `--liste` oder `REPOS_ABGLEICH_LISTE` nennt (siehe Persönliche Pfade). Sie liegt am besten in einem Ordner, den beide Rechner sehen, etwa in einer Cloud, damit beide dieselbe lesen. Pfade gelten relativ zum Home-Verzeichnis und sind auf beiden Rechnern gleich. Den Namen dieses Rechners liefert `hostname`, ersetzen lässt er sich mit `REPOS_ABGLEICH_RECHNER`.
 
     basis = "Arbeitsmappe_Lokal/Code"
 
@@ -155,7 +155,12 @@ Die Liste ist eine TOML-Datei, Standard `~/Nextcloud/Wolkenstadt/Dokumente/Arbei
     [pfade]                    # Repos außerhalb von basis
     notizen = "Dokumente/notizen"
 
-Der Rückgabewert ist 0, wenn danach alles gleich ist, sonst 1.
+    [pruefung]                 # Textstücke, die in öffentlichen Repos nicht vorkommen sollen
+    muster = ["Cloud/", "PersoenlicherOrdner"]
+
+Mit `[pruefung]` sucht `repos-abgleich` bei jedem Lauf die Muster im ausgecheckten Stand der Repos, deren origin ohne Anmeldung lesbar ist, und zeigt Fundstellen unter „Persönliche Pfade in öffentlichen Repos“. Öffentlich heißt hier: `git ls-remote` über https klappt ohne Zugangsdaten. Die Muster stehen nur in der Liste, damit sie selbst nicht im öffentlichen Code landen. `--nur-pfade` sucht nur, ohne Abgleich.
+
+Der Rückgabewert ist 0, wenn danach alles gleich ist, sonst 1. Mit `--nur-pfade` ist er 1, wenn etwas gefunden wurde.
 
 ## ablage_bericht
 
@@ -207,7 +212,7 @@ mailman-suche holen freifunk           # nur ein Archiv
 
 `holen` ruft für jede Liste `mailman-archiv-holen` mit den Angaben `archiv`, `ordner` und `benutzer` aus dem Listenverzeichnis auf. Listen ohne `archiv` lässt es aus und nennt sie. Die Adresse eines Archivs steht damit an genau einer Stelle, Aliase je Liste zum Laden braucht es nicht mehr.
 
-Das Listenverzeichnis ist eine TOML-Datei, Vorlage `mailman-listen.beispiel.toml`. Standardort ist `~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml`, ein anderer lässt sich mit `MAILMAN_LISTEN` setzen. Alle Optionen, das Format und weitere Beispiele stehen in der Manpage `man/mailman-suche.1`, die `einrichten` nach `~/.local/share/man/man1` verlinkt.
+Das Listenverzeichnis ist eine TOML-Datei, Vorlage `mailman-listen.beispiel.toml`. Seinen Ort nennt `MAILMAN_LISTEN` (siehe Persönliche Pfade). Alle Optionen, das Format und weitere Beispiele stehen in der Manpage `man/mailman-suche.1`, die `einrichten` nach `~/.local/share/man/man1` verlinkt.
 
 ## mailman-archiv-holen
 
@@ -233,7 +238,7 @@ Ist `/mnt/archiv` nicht eingehängt, wäre der Ordner nur ein leeres Verzeichnis
 
 Das Textarchiv enthält alle Dateien mit den Endungen md, txt, json, jsonl, tsv, csv, srt, vtt, html, xml, toml, yaml, yml, log, sqlite und db unter 50 MB als eine einzige Datei `daten-text.tar.zst`. Eine Datei statt Zehntausender kleiner hält den Nextcloud-Client ruhig, ältere Fassungen bewahrt die Nextcloud selbst auf. Das ist die Kopie außer Haus für alles, was Rechenzeit gekostet hat, etwa Transkripte. Große Aufnahmen liegen nur auf den beiden Platten.
 
-Ausgeschlossen sind `lost+found`, `lesesaal/seite` (lässt sich neu bauen) und Sperrdateien. Ordner und Ziele lassen sich über Umgebungsvariablen ändern, siehe Kopf des Skripts. Protokoll in `~/.local/state/daten-sichern/protokoll.log`.
+Ausgeschlossen sind `lost+found`, `lesesaal/seite` (lässt sich neu bauen) und Sperrdateien. Ordner und Ziele lassen sich über Umgebungsvariablen ändern, siehe Kopf des Skripts. `TEXTZIEL` für das Textarchiv hat keine Vorgabe und muss gesetzt sein (siehe Persönliche Pfade). Protokoll in `~/.local/state/daten-sichern/protokoll.log`.
 
 ## aliase
 
@@ -270,6 +275,13 @@ Gebraucht werden `tmux` und `wl-copy` (Paket `wl-clipboard`).
 
 Im Ordner `systemd` liegen Einheiten, die als Benutzer laufen, ohne `sudo`. `einrichten` kopiert sie nach `~/.config/systemd/user` und schaltet die Timer ein.
 
+Die drei Dienste brauchen persönliche Pfade. Sie laden dafür die persönliche Alias-Datei (siehe Persönliche Pfade). Wo diese liegt, steht nicht in der Einheit, sondern je Rechner in einer Ergänzungsdatei `~/.config/systemd/user/NAME.service.d/umgebung.conf`:
+
+    [Service]
+    Environment=GEMEINSAME_ALIASE=/home/NAME/Pfad/zur/alias-datei
+
+`einrichten` legt sie an, wenn `GEMEINSAME_ALIASE` in der Shell gesetzt ist, sonst nennt es die fehlende Datei. Eine vorhandene Ergänzung lässt es stehen. Fehlt sie, bricht der Dienst mit „GEMEINSAME_ALIASE: nicht gesetzt“ ab.
+
 `vault-fristen.timer` startet täglich um 7:30 Uhr und zehn Minuten nach dem Anmelden `vault-fristen.service`. Der Dienst ruft `vault-fristen --schreiben` aus dem Repo `vault-assistenz` auf und spiegelt die Fristen aus „Lage“ in den Nextcloud-Kalender „Fristen“. Die zehn Minuten lassen der Nextcloud Zeit, „Lage“ abzugleichen. Mit `Persistent=true` holt systemd einen verpassten Lauf nach, wenn der Rechner um 7:30 Uhr aus war. Der Dienst darf auf mehreren Rechnern laufen, weil `vault-fristen` nur ändert, was abweicht.
 
     systemctl --user list-timers           # alle Timer mit nächstem Lauf
@@ -281,6 +293,20 @@ Im Ordner `systemd` liegen Einheiten, die als Benutzer laufen, ohne `sudo`. `ein
     systemctl --user start konto-aktualisieren   # sofort einmal laufen lassen
 
 `daten-sichern.timer` startet `daten-sichern.service` täglich um 21:15 Uhr, nach dem Ende der Tagesarbeit. Mit `Persistent=true` holt systemd einen verpassten Lauf nach dem nächsten Hochfahren nach. Die Einheit hat `ConditionPathIsMountPoint=/mnt/daten`: Auf einem Rechner ohne dieses Laufwerk überspringt systemd sie, deshalb kann `einrichten` sie überall installieren. Der Dienst läuft mit niedriger Priorität für Rechenzeit und Plattenzugriffe.
+
+## Persönliche Pfade
+
+Persönliche Ordner stehen nicht im Repo, weder im Code noch in den Einheiten oder in dieser Beschreibung. Die Werkzeuge lesen sie aus Umgebungsvariablen und brechen mit einem Hinweis ab, wenn eine fehlt:
+
+| Variable | Werkzeug | Inhalt |
+|---|---|---|
+| `KONTOABRUF_ORDNER` | `kontoabruf` | Ordner der Kontoexporte mit `kontoabruf.json` |
+| `MAILMAN_LISTEN` | `mailman-suche` | Listenverzeichnis |
+| `REPOS_ABGLEICH_LISTE` | `repos-abgleich` | Liste der Repos, alternativ `--liste` |
+| `TEXTZIEL` | `daten-sichern` | Ordner für das Textarchiv |
+| `GEMEINSAME_ALIASE` | `einrichten`, systemd | Ort der persönlichen Alias-Datei, siehe systemd |
+
+Gesetzt werden sie mit `export` in einer persönlichen Alias-Datei, die `~/.bash_aliases` lädt und die auf allen Rechnern gleich ist, etwa in einer Cloud. Ob dabei etwas ins Repo rutscht, zeigt `repos-abgleich` mit `[pruefung]` in seiner Liste.
 
 ## Einrichtung
 

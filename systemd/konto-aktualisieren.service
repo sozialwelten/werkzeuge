@@ -8,5 +8,9 @@ Type=oneshot
 Environment=PATH=%h/bin:/usr/local/bin:/usr/bin:/bin
 # Nach dem Start kann das Netz noch fehlen: bis zu fünf Minuten auf die API warten
 ExecStartPre=/bin/sh -c 'for i in $$(seq 30); do getent hosts api.enablebanking.com >/dev/null && exit 0; sleep 10; done; exit 1'
-ExecStart=/bin/bash -c '. %h/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/bash_aliases_gemeinsam && _konto_aktualisieren'
+# Persönliche Pfade kommen aus der persönlichen Alias-Datei. Wo sie liegt, steht je Rechner in
+# ~/.config/systemd/user/konto-aktualisieren.service.d/umgebung.conf (Environment=GEMEINSAME_ALIASE=…), nicht im Repo.
+# einrichten legt die Datei an, wenn GEMEINSAME_ALIASE in der Shell gesetzt ist.
+# Sie enthält die Funktion _konto_aktualisieren und setzt KONTOABRUF_ORDNER.
+ExecStart=/bin/bash -c '. "$${GEMEINSAME_ALIASE:?nicht gesetzt, siehe README, Abschnitt systemd}" && _konto_aktualisieren'
 ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify konto-aktualisieren 0 dialog-warning "konto-aktualisieren fehlgeschlagen" "Verlauf: journalctl --user -u konto-aktualisieren" "[]" "{}" 0'

@@ -6,6 +6,7 @@ repos-abgleich \- Git-Repos auf zwei Rechnern und bei origin auf denselben Stand
 .B repos-abgleich
 .RB [ \-\-nur\-zeigen ]
 .RB [ \-\-ja ]
+.RB [ \-\-nur\-pfade ]
 .RB [ \-\-liste
 .IR DATEI ]
 .SH BESCHREIBUNG
@@ -67,6 +68,10 @@ strategy = []
 [pfade]
 # Repos außerhalb von basis
 anderes = "Pfad/relativ/zum/Home"
+
+[pruefung]
+# Textstücke, die in öffentlichen Repos nicht vorkommen sollen
+muster = ["Cloud/", "PersoenlicherOrdner"]
 .fi
 .RE
 .PP
@@ -74,6 +79,19 @@ Unter
 .B [rechner]
 stehen genau zwei Rechner mit ihrem ssh-Ziel, darunter dieser. Pfade sind
 relativ zum Home-Verzeichnis und auf beiden Rechnern gleich.
+.SS Persönliche Pfade in öffentlichen Repos
+Nennt die Liste unter
+.B [pruefung]
+Muster, sucht
+.B repos-abgleich
+sie bei jedem Lauf im ausgecheckten Stand der Repos, die auf diesem Rechner
+liegen und deren origin ohne Anmeldung lesbar ist. Geprüft wird das mit
+.B git ls-remote
+über https ohne Zugangsdaten. Fundstellen stehen unter „Persönliche Pfade in
+öffentlichen Repos“, je Repo höchstens fünf. Die Muster stehen nur in der
+Liste, damit sie selbst nicht im öffentlichen Code landen. Ohne
+.B [pruefung]
+entfällt die Suche.
 .SH OPTIONEN
 .TP
 .B \-\-nur\-zeigen
@@ -83,12 +101,19 @@ nur die Übersicht, nichts ändern.
 ohne Rückfrage ausführen. Sonst fragt das Programm nach der Übersicht.
 .TP
 .BI \-\-liste " DATEI"
-andere Liste.
+Liste der Repos, sonst
+.BR REPOS_ABGLEICH_LISTE .
+.TP
+.B \-\-nur\-pfade
+nur nach persönlichen Pfaden in öffentlichen Repos suchen, ohne Abgleich.
+Rückgabewert 1, wenn etwas gefunden wurde.
 .SH UMGEBUNG
 .TP
 .B REPOS_ABGLEICH_LISTE
-Liste statt
-.BR ~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/repos\-abgleich.toml .
+Liste der Repos, wenn
+.B \-\-liste
+fehlt. Eins von beiden ist Pflicht. Die Liste gehört in einen Ordner, den beide
+Rechner sehen, ihr Ort in die persönliche Alias-Datei.
 .TP
 .B REPOS_ABGLEICH_RECHNER
 Name dieses Rechners statt des Hostnamens.
@@ -96,6 +121,9 @@ Name dieses Rechners statt des Hostnamens.
 0, wenn alles gleich ist oder alles ausgeführt wurde, ebenso mit
 .B \-\-nur\-zeigen
 und nach „nein“ bei der Rückfrage. 1, wenn etwas liegen bleibt oder eine Aktion scheitert.
+Mit
+.B \-\-nur\-pfade
+1, wenn persönliche Pfade gefunden wurden, sonst 0.
 .SH VORAUSSETZUNGEN
 Python ab 3.11,
 .B ssh

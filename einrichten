@@ -46,6 +46,22 @@ if [ -d systemd ] && command -v systemctl >/dev/null 2>&1; then
             echo "Eingerichtet: $u"
         fi
     done
+    # Dienste, die persönliche Pfade brauchen, laden die persönliche Alias-Datei. Ihr Ort steht
+    # nicht im Repo, sondern je Rechner in einer Ergänzungsdatei. Ist GEMEINSAME_ALIASE in der
+    # Shell gesetzt, wird sie angelegt, sonst kommt ein Hinweis.
+    for u in systemd/*.service; do
+        [ -f "$u" ] && grep -q GEMEINSAME_ALIASE "$u" || continue
+        n=$(basename "$u")
+        ergaenzung="$HOME/.config/systemd/user/$n.d/umgebung.conf"
+        [ -f "$ergaenzung" ] && continue
+        if [ -n "${GEMEINSAME_ALIASE:-}" ] && [ -f "$GEMEINSAME_ALIASE" ]; then
+            mkdir -p "$(dirname "$ergaenzung")"
+            printf '[Service]\nEnvironment=GEMEINSAME_ALIASE=%s\n' "$GEMEINSAME_ALIASE" > "$ergaenzung"
+            echo "Ergänzung angelegt: $ergaenzung"
+        else
+            echo "Hinweis: $n braucht $ergaenzung mit Environment=GEMEINSAME_ALIASE=… (siehe README, systemd)"
+        fi
+    done
     systemctl --user daemon-reload
     for t in systemd/*.timer; do
         [ -f "$t" ] || continue

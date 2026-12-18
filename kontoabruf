@@ -15,9 +15,8 @@ und rechnet von dort fort. Vorher prüft es an den Tagen, die in beiden Quellen
 stehen, ob Buchungen und Tagessalden übereinstimmen, und am Ende, ob einer der
 Salden der Bank herauskommt. Passt etwas nicht, schreibt es nichts.
 
-Einstellungen und Sitzung stehen in kontoabruf.json im Ordner der Kontoexporte
-(Standard ~/Nextcloud/Wolkenstadt/Dokumente/Finanzen/Santander, änderbar mit
-KONTOABRUF_ORDNER). Der private Schlüssel der Anwendung liegt nur lokal unter
+Einstellungen und Sitzung stehen in kontoabruf.json im Ordner der Kontoexporte,
+den die Umgebungsvariable KONTOABRUF_ORDNER nennt. Ohne sie bricht das Programm ab. Der private Schlüssel der Anwendung liegt nur lokal unter
 ~/.config/kontoabruf/<application_id>.pem und gehört in kein Repo.
 Erstes Anlegen: kontoabruf anmelden --anwendung APPLICATION_ID
 """
@@ -28,11 +27,13 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 API = "https://api.enablebanking.com"
-ORDNER = Path(os.environ.get("KONTOABRUF_ORDNER", Path.home() / "Nextcloud/Wolkenstadt/Dokumente/Finanzen/Santander"))
-EINSTELLUNGEN = ORDNER / "kontoabruf.json"
+# Persönliche Ordner stehen nicht im Code, sondern in Umgebungsvariablen (siehe README, Persönliche Pfade)
+ORDNER = Path(os.environ["KONTOABRUF_ORDNER"]).expanduser() if os.environ.get("KONTOABRUF_ORDNER") else None
+EINSTELLUNGEN = ORDNER / "kontoabruf.json" if ORDNER else None
 SCHLUESSEL = Path.home() / ".config/kontoabruf"
 ROH = Path.home() / ".local/state/kontoabruf"
-CSV_ORDNER = Path(os.environ.get("KONTOABRUF_CSV", ORDNER / "CSV"))
+CSV_ORDNER = (Path(os.environ["KONTOABRUF_CSV"]).expanduser() if os.environ.get("KONTOABRUF_CSV")
+              else ORDNER / "CSV" if ORDNER else None)
 KOPF = "Buchungsdatum;Wertstellung;Betrag(EUR);Saldo(EUR);Verwendungszweck"
 
 
@@ -342,6 +343,9 @@ def main():
     c.add_argument("--datei", help="bestimmte Rohdaten-Datei statt der neuesten")
     c.set_defaults(f=nach_csv)
     args = p.parse_args()
+    if ORDNER is None:
+        sys.exit("KONTOABRUF_ORDNER ist nicht gesetzt: Ordner der Kontoexporte mit kontoabruf.json, "
+                 "etwa in der persönlichen Alias-Datei (siehe README, Persönliche Pfade)")
     args.f(args)
 
 

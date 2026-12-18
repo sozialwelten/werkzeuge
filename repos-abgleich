@@ -2,11 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """repos-abgleich: bringt die Git-Repos auf zwei Rechnern und bei origin auf denselben Stand.
 
-Aufruf: repos-abgleich [--nur-zeigen] [--ja] [--liste DATEI]
+Aufruf: repos-abgleich [--nur-zeigen] [--ja] [--nur-pfade] [--liste DATEI]
 
-Welche Repos auf welchen Rechner gehören, steht in einer Liste, Standard
-~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/repos-abgleich.toml,
-änderbar mit REPOS_ABGLEICH_LISTE. Das Werkzeug läuft auf einem der beiden
+Welche Repos auf welchen Rechner gehören, steht in einer Liste, die --liste oder die
+Umgebungsvariable REPOS_ABGLEICH_LISTE nennt. Das Werkzeug läuft auf einem der beiden
 Rechner, fragt den anderen mit einem ssh-Aufruf nach seinem Stand, holt origin
 und den Zweig des anderen Rechners und sucht je Repo den Commit, der alle
 anderen enthält. Dorthin wird jede Seite vorgespult, nur mit --ff-only.
@@ -17,13 +16,20 @@ und Repos ohne ausgecheckten Zweig. Sie stehen unter „Bleibt liegen“.
 Fehlt ein Repo auf einem Rechner, auf den es laut Liste gehört, wird es vom
 anderen Rechner übertragen, origin zeigt danach auf dasselbe Ziel wie dort.
 
+Nennt die Liste unter [pruefung] muster Textstücke, etwa Teile persönlicher Ordnerpfade,
+sucht das Werkzeug sie im ausgecheckten Stand jedes Repos, dessen origin ohne Anmeldung
+lesbar ist, also öffentlich, und zeigt die Fundstellen unter „Persönliche Pfade in
+öffentlichen Repos“. Die Muster stehen nur in der Liste, nicht im Code.
+
 Erst kommt die Übersicht, ausgeführt wird nach Rückfrage.
   --nur-zeigen   nur die Übersicht, nichts ändern
   --ja           ohne Rückfrage ausführen
+  --nur-pfade    nur die Suche nach persönlichen Pfaden, ohne Abgleich
 """
 
 import argparse
 import os
+import re
 import shlex
 import socket
 import subprocess
@@ -32,7 +38,6 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-LISTE = "~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/repos-abgleich.toml"
 HOME = Path.home()
 
 # Fragt auf einem Rechner den Stand der Repos ab. Läuft lokal und über ssh,
@@ -96,6 +101,59 @@ def lauf(befehl, env=None, timeout=120, eingabe=None):
                               timeout=timeout, input=eingabe)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(befehl, 124, "", "Zeitüberschreitung")
+
+
+def oeffentlich(url):
+    """Ob ein Repo ohne Anmeldung lesbar ist: ls-remote über https, ohne Zugangsdaten."""
+    m = re.match(r"^(?:ssh://)?git@([^:/]+)[:/](.+)$", url)
+    adresse = f"https://{m.group(1)}/{m.group(2)}" if m else url
+    if not adresse.startswith("https://"):
+        return False
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="/bin/true", SSH_ASKPASS="/bin/true")
+    erg = lauf(["git", "-c", "credential.helper=", "ls-remote", "-q", adresse, "HEAD"], env=env, timeout=20)
+    return erg.returncode == 0
+
+
+def pruefe_pfade(liste):
+    """Sucht die Muster aus [pruefung] in allen öffentlichen Repos der Liste, die hier liegen.
+
+    Gibt None zurück, wenn die Liste keine Muster nennt, sonst {name: [Fundzeilen]}."""
+    muster = [m for m in liste.get("pruefung", {}).get("muster", []) if m]
+    if not muster:
+        return None
+    basis = liste.get("basis", "Arbeitsmappe_Lokal/Code").strip("/")
+    pfade = liste.get("pfade", {})
+    namen = {n for gruppe in liste.get("repos", {}).values() for n in gruppe}
+    suche = [a for m in muster for a in ("-e", m)]
+
+    def eins(name):
+        ordner = HOME / pfade.get(name, f"{basis}/{name}")
+        if not (ordner / ".git").exists():
+            return name, []
+        url = lauf(["git", "-C", str(ordner), "remote", "get-url", "origin"]).stdout.strip()
+        if not url or not oeffentlich(url):
+            return name, []
+        erg = lauf(["git", "-C", str(ordner), "grep", "-I", "-n", "-F", *suche, "HEAD", "--", "."])
+        return name, [z.removeprefix("HEAD:") for z in erg.stdout.splitlines()]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return {n: z for n, z in pool.map(eins, sorted(namen)) if z}
+
+
+def zeige_pfade(funde):
+    if funde is None:
+        return
+    if not funde:
+        print("Persönliche Pfade in öffentlichen Repos: keine\n")
+        return
+    print("Persönliche Pfade in öffentlichen Repos:")
+    for name, zeilen in funde.items():
+        print(f"  {name}: {len(zeilen)} Stelle(n)")
+        for z in zeilen[:5]:
+            print(f"     {z[:150]}")
+        if len(zeilen) > 5:
+            print(f"     … und {len(zeilen) - 5} weitere")
+    print()
 
 
 def fehlertext(erg):
@@ -456,22 +514,36 @@ def main():
         description="Gleicht die Git-Repos zwischen zwei Rechnern und origin ab, nur vorwärts.")
     ap.add_argument("--nur-zeigen", action="store_true", help="nur die Übersicht, nichts ändern")
     ap.add_argument("--ja", action="store_true", help="ohne Rückfrage ausführen")
-    ap.add_argument("--liste", default=os.environ.get("REPOS_ABGLEICH_LISTE", LISTE),
-                    help="Liste der Repos (TOML)")
+    ap.add_argument("--nur-pfade", action="store_true",
+                    help="nur nach persönlichen Pfaden in öffentlichen Repos suchen, ohne Abgleich")
+    ap.add_argument("--liste", default=os.environ.get("REPOS_ABGLEICH_LISTE"),
+                    help="Liste der Repos (TOML), sonst REPOS_ABGLEICH_LISTE")
     args = ap.parse_args()
 
+    if not args.liste:
+        sys.exit("Keine Liste: --liste DATEI angeben oder REPOS_ABGLEICH_LISTE setzen, "
+                 "etwa in der persönlichen Alias-Datei (siehe README, Persönliche Pfade)")
     pfad = Path(args.liste).expanduser()
     if not pfad.exists():
         sys.exit(f"Liste nicht gefunden: {pfad}")
     with open(pfad, "rb") as f:
         liste = tomllib.load(f)
+    if args.nur_pfade:
+        funde = pruefe_pfade(liste)
+        if funde is None:
+            sys.exit("Die Liste nennt keine Muster unter [pruefung] muster")
+        zeige_pfade(funde)
+        sys.exit(1 if funde else 0)
     hier = os.environ.get("REPOS_ABGLEICH_RECHNER") or socket.gethostname().split(".")[0]
 
     ab = Abgleich(liste, hier)
     try:
-        ab.erhebe()
-        ab.plane()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pfadsuche = pool.submit(pruefe_pfade, liste)
+            ab.erhebe()
+            ab.plane()
         ab.zeige()
+        zeige_pfade(pfadsuche.result())
         if not any(k for k, _ in ab.zu_tun):
             if ab.zu_tun and not args.nur_zeigen:
                 ab.fuehre_aus()    # nur stilles Nachtragen des origin-Stands

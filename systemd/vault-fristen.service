@@ -3,6 +3,8 @@ Description=Fristen aus Lage in den Kalender Fristen spiegeln
 
 [Service]
 Type=oneshot
-Environment=OBSIDIAN_VAULT=%h/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Obsidian_Vault
-Environment=VAULT_PRUEFUNG_KONFIG=%h/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/vault-pruefung.toml
-ExecStart=%h/Arbeitsmappe_Lokal/Code/vault-assistenz/vault-fristen --schreiben
+# Persönliche Pfade kommen aus der persönlichen Alias-Datei. Wo sie liegt, steht je Rechner in
+# ~/.config/systemd/user/vault-fristen.service.d/umgebung.conf (Environment=GEMEINSAME_ALIASE=…), nicht im Repo.
+# einrichten legt die Datei an, wenn GEMEINSAME_ALIASE in der Shell gesetzt ist.
+# Sie setzt OBSIDIAN_VAULT und VAULT_PRUEFUNG_KONFIG.
+ExecStart=/bin/bash -c '. "$${GEMEINSAME_ALIASE:?nicht gesetzt, siehe README, Abschnitt systemd}" && exec %h/Arbeitsmappe_Lokal/Code/vault-assistenz/vault-fristen --schreiben'

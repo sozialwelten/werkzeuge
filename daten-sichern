@@ -13,7 +13,7 @@
 #   ARCHIV                Einhängepunkt der zweiten Platte                    (/mnt/archiv)
 #   RESTIC_REPOSITORY     Repository auf der zweiten Platte                   ($ARCHIV/sicherung-daten)
 #   RESTIC_PASSWORD_FILE  Passwortdatei, Rechte 600                           (~/.config/daten-sichern/restic-passwort)
-#   TEXTZIEL              Ordner für das Textarchiv in der Nextcloud          (~/Nextcloud/Backups/medienlabor)
+#   TEXTZIEL              Ordner für das Textarchiv, etwa in der Nextcloud     (keine Vorgabe, Pflicht)
 #
 # Ist ARCHIV nicht eingehängt, wäre der Ordner nur ein leeres Verzeichnis auf der Systemplatte.
 # Dann entfällt die restic-Sicherung, das Textarchiv wird trotzdem geschrieben, Rückgabewert 2.
@@ -24,7 +24,11 @@ DATEN=${DATEN:-/mnt/daten}
 ARCHIV=${ARCHIV:-/mnt/archiv}
 export RESTIC_REPOSITORY=${RESTIC_REPOSITORY:-$ARCHIV/sicherung-daten}
 export RESTIC_PASSWORD_FILE=${RESTIC_PASSWORD_FILE:-$HOME/.config/daten-sichern/restic-passwort}
-TEXTZIEL=${TEXTZIEL:-$HOME/Nextcloud/Backups/medienlabor}
+TEXTZIEL=${TEXTZIEL:-}
+if [ -z "$TEXTZIEL" ]; then
+    echo "daten-sichern: TEXTZIEL ist nicht gesetzt (Ordner für das Textarchiv), siehe README, Persönliche Pfade" >&2
+    exit 1
+fi
 TEXTNAME=daten-text.tar.zst
 ZUSTAND=${XDG_STATE_HOME:-$HOME/.local/state}/daten-sichern
 ARBEIT=${XDG_CACHE_HOME:-$HOME/.cache}/daten-sichern

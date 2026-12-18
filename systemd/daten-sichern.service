@@ -4,6 +4,10 @@ ConditionPathIsMountPoint=/mnt/daten
 
 [Service]
 Type=oneshot
-ExecStart=%h/Arbeitsmappe_Lokal/Code/werkzeuge/daten-sichern
+# Persönliche Pfade kommen aus der persönlichen Alias-Datei. Wo sie liegt, steht je Rechner in
+# ~/.config/systemd/user/daten-sichern.service.d/umgebung.conf (Environment=GEMEINSAME_ALIASE=…), nicht im Repo.
+# einrichten legt die Datei an, wenn GEMEINSAME_ALIASE in der Shell gesetzt ist.
+# Sie setzt TEXTZIEL.
+ExecStart=/bin/bash -c '. "$${GEMEINSAME_ALIASE:?nicht gesetzt, siehe README, Abschnitt systemd}" && exec %h/Arbeitsmappe_Lokal/Code/werkzeuge/daten-sichern'
 Nice=10
 IOSchedulingClass=idle

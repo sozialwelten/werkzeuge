@@ -7,8 +7,8 @@ Aufruf:
   mailman-suche holen [LISTE[,LISTE...]|alle] [-a]
                                                   Archive aktualisieren
 
-Die Listen stehen in mailman-listen.toml (Ort: Umgebungsvariable MAILMAN_LISTEN,
-sonst ~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml).
+Die Listen stehen im Listenverzeichnis, dessen Ort die Umgebungsvariable MAILMAN_LISTEN
+nennt. Ohne sie bricht das Programm ab.
 Die Suche selbst übernimmt mbox-suche, alle seine Optionen gelten unverändert:
 -r, -v, --ohne-zitate, -k N, -b, -i. Bei mehreren Listen trägt jeder Treffer
 den Listennamen, etwa [circle].
@@ -26,13 +26,15 @@ import subprocess
 import sys
 import tomllib
 
-STANDARD = '~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml'
 FREIGABEN = ('chat', 'lokal')
 ANMELDUNGEN = ('mailman', 'basic')
 
 
 def verzeichnis_laden():
-    pfad = os.path.expanduser(os.environ.get('MAILMAN_LISTEN', STANDARD))
+    if not os.environ.get('MAILMAN_LISTEN'):
+        sys.exit('MAILMAN_LISTEN ist nicht gesetzt: Ort des Listenverzeichnisses, etwa in der persönlichen\n'
+                 'Alias-Datei (siehe README, Persönliche Pfade). Vorlage: mailman-listen.beispiel.toml')
+    pfad = os.path.expanduser(os.environ['MAILMAN_LISTEN'])
     if not os.path.isfile(pfad):
         sys.exit(f'Listenverzeichnis fehlt: {pfad}\n'
                  'Vorlage: mailman-listen.beispiel.toml im Repo werkzeuge')

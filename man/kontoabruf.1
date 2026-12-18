@@ -209,11 +209,11 @@ systemctl \-\-user start konto\-aktualisieren               # sofort laufen lass
 .fi
 .SH DATEIEN
 .TP
-.I ~/Nextcloud/Wolkenstadt/Dokumente/Finanzen/Santander/kontoabruf.json
+.I $KONTOABRUF_ORDNER/kontoabruf.json
 Einstellungen und Sitzung: Application ID, Bank, Rücksprungadresse,
 Sitzungs-ID, Ablauf der Zustimmung, verknüpfte Konten mit gekürzter IBAN.
 .TP
-.I ~/Nextcloud/Wolkenstadt/Dokumente/Finanzen/Santander/CSV/
+.I $KONTOABRUF_ORDNER/CSV/
 CSV-Ordner mit allen Exporten, aus dem
 .B csv
 den Ansatz liest und in den es schreibt.
@@ -227,9 +227,10 @@ Rohdaten je Konto und Tag.
 .SH UMGEBUNG
 .TP
 .B KONTOABRUF_ORDNER
-Anderer Ordner der Kontoexporte, in dem
+Ordner der Kontoexporte, in dem
 .I kontoabruf.json
-liegt.
+liegt. Pflicht, ohne ihn bricht das Programm ab. Er gehört in die
+persönliche Alias-Datei, nicht ins Repo.
 .TP
 .B KONTOABRUF_CSV
 Anderer CSV-Ordner. Standard ist

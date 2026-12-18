@@ -198,7 +198,7 @@ Kurzname.
 .RS
 [circle]
 name = "c-base planungs team"
-ordner = "~/Nextcloud/.../Chaos/c-base/circle-archiv"
+ordner = "~/Archive/circle"
 freigabe = "chat"
 archiv = "https://.../mailman/private/circle/"
 benutzer = "ich@example.org"
@@ -293,13 +293,14 @@ Suche.
 Nur ein Archiv aktualisieren.
 .SH DATEIEN
 .TP
-.I ~/Nextcloud/Wolkenstadt/Dokumente/Arbeitsorganisation/Chaos/mailman-listen.toml
-Listenverzeichnis. Liegt in der Nextcloud und ist dadurch auf allen Rechnern
-gleich.
+.I $MAILMAN_LISTEN
+Listenverzeichnis. Liegt am besten in einem Ordner, der auf allen Rechnern
+gleich ist, etwa in einer Cloud.
 .SH UMGEBUNG
 .TP
 .B MAILMAN_LISTEN
-Anderer Ort für das Listenverzeichnis.
+Ort des Listenverzeichnisses. Pflicht, ohne ihn bricht das Programm ab. Er
+gehört in die persönliche Alias-Datei, nicht ins Repo.
 .SH RÜCKGABEWERT
 0 nach einer Suche, auch ohne Treffer, und nach
 .BR holen ,
