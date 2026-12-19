@@ -1,0 +1,55 @@
+.TH GITHUB\-BEITRAEGE 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+github\-beitraege \- Übersicht über eigene Beiträge auf GitHub
+.SH ÜBERSICHT
+.B github\-beitraege
+.SH BESCHREIBUNG
+.B github\-beitraege
+fragt mit
+.BR gh (1)
+GitHub ab und zeigt in dieser Reihenfolge:
+.TP
+.B Offene Pull Requests
+alle offenen Pull Requests, die das angemeldete Konto eröffnet hat.
+.TP
+.B Offene Issues
+alle offenen Issues, die das Konto eröffnet hat.
+.TP
+.B Offene Issues und PRs mit eigenem Kommentar
+offene Issues und Pull Requests anderer, in denen das Konto kommentiert hat.
+.TP
+.B Geschlossen oder gemergt
+Issues und Pull Requests, an denen das Konto beteiligt war und die in den
+letzten sieben Tagen geschlossen oder gemergt wurden. Beteiligt heißt
+eröffnet, kommentiert, erwähnt oder zugewiesen. Je Eintrag steht darunter der
+letzte Beitrag mit Konto und Zeit, bei Pull Requests auch Kommentare im Code
+und Reviews.
+.TP
+.B Neuestes Release
+für jedes fremde Projekt aus den offenen Einträgen und den Einträgen der
+letzten sieben Tage das neueste Release mit Datum. Projekte des eigenen Kontos
+fehlen hier.
+.TP
+.B Benachrichtigungen
+die Benachrichtigungen der letzten zwei Tage, gelesene und ungelesene.
+.PP
+Am Ende stehen zwei Befehle, mit denen sich ein einzelner Pull Request samt
+Kommentaren und seine Tests ansehen lassen.
+.SH VORAUSSETZUNGEN
+.B gh
+aus dem Paket gh, angemeldet mit
+.BR "gh auth login" .
+.SH HERKUNFT
+Shell-Funktion aus der Datei
+.B aliase
+im Repo werkzeuge. Sie gilt in jeder Shell, die diese Datei über
+.B ~/.bash_aliases
+einbindet.
+.SH BEISPIELE
+.nf
+github\-beitraege
+gh pr view 306 \-R 8go/matrix\-commander\-rs \-\-comments
+.fi
+.SH SIEHE AUCH
+.BR gh (1)

@@ -1,0 +1,39 @@
+.TH AUFNAHME 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+aufnahme \- eine Testaufnahme vom Mikrofon machen
+.SH ÜBERSICHT
+.B aufnahme
+.SH BESCHREIBUNG
+.B aufnahme
+nimmt mit
+.BR arecord (1)
+über das Gerät
+.B pulse
+vom Standardmikrofon auf, in CD-Qualität (16 Bit, 44,1 kHz) und mono. Die
+Aufnahme läuft, bis sie mit Strg+C beendet wird, und landet als
+.B aufnahmetest.wav
+im aktuellen Ordner. Eine vorhandene Datei dieses Namens wird ohne Rückfrage
+überschrieben.
+.PP
+Gedacht ist es zum Prüfen des Mikrofons und als Vorlage für
+.BR podcast (1).
+.SH VORAUSSETZUNGEN
+Paket alsa-utils, zum Anhören
+.B play
+aus dem Paket sox.
+.SH HERKUNFT
+Alias aus der Datei
+.B aliase
+im Repo werkzeuge. Er gilt in jeder Shell, die diese Datei über
+.B ~/.bash_aliases
+einbindet.
+.SH BEISPIELE
+.nf
+aufnahme
+play aufnahmetest.wav
+.fi
+.SH SIEHE AUCH
+.BR arecord (1),
+.BR podcast (1),
+.BR visualisierung (1)

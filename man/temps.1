@@ -1,0 +1,47 @@
+.TH TEMPS 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+temps \- Temperaturen und Lüfter alle zwei Sekunden anzeigen
+.SH ÜBERSICHT
+.B temps
+.SH BESCHREIBUNG
+.B temps
+zeigt mit
+.BR watch (1)
+alle zwei Sekunden, was der Rechner an Temperaturen hergibt. Beenden mit
+Strg+C.
+.PP
+Ist
+.BR sensors (1)
+vorhanden, kommen die Werte des Prozessors (Package und je Kern) und die
+Lüfter
+.BR fan1 ,
+.B fan2
+und
+.B pwm2
+daher. Die drei Lüfterzeilen sind für medienlabor benannt: fan1 ist der Lüfter
+des Prozessors, fan2 der des Gehäuses, pwm2 die Regelung des Gehäuselüfters.
+Ohne sensors zeigt
+.B temps
+die Fühler aus
+.BR /sys/class/thermal .
+.PP
+Ist
+.BR nvidia\-smi (1)
+vorhanden, folgen je Grafikkarte Temperatur, Auslastung, Leistung und
+belegter Speicher.
+.SH VORAUSSETZUNGEN
+.B watch
+aus dem Paket procps. Für Prozessor und Lüfter das Paket lm-sensors, für die
+Grafikkarten der Treiber von NVIDIA mit
+.BR nvidia\-smi .
+.SH HERKUNFT
+Shell-Funktion aus der Datei
+.B aliase
+im Repo werkzeuge. Sie gilt in jeder Shell, die diese Datei über
+.B ~/.bash_aliases
+einbindet.
+.SH SIEHE AUCH
+.BR sensors (1),
+.BR watch (1),
+.BR nvidia\-smi (1)

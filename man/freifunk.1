@@ -1,0 +1,36 @@
+.TH FREIFUNK 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+freifunk \- mit dem Freifunk-WLAN in Berlin verbinden
+.SH ÜBERSICHT
+.B freifunk
+.SH BESCHREIBUNG
+.B freifunk
+verbindet über
+.BR nmcli (1)
+mit dem offenen WLAN
+.BR berlin.freifunk.net ,
+sofern es in Reichweite ist. NetworkManager legt dabei beim ersten Mal eine
+Verbindung an und nutzt sie danach wieder.
+.PP
+Das Netz ist offen und unverschlüsselt. Der Funkverkehr lässt sich mitlesen,
+geschützt sind nur Verbindungen, die selbst verschlüsseln, etwa über HTTPS, ssh
+oder ein VPN.
+.SH VORAUSSETZUNGEN
+NetworkManager mit
+.BR nmcli .
+.SH HERKUNFT
+Alias aus der Datei
+.B aliase
+im Repo werkzeuge. Er gilt in jeder Shell, die diese Datei über
+.B ~/.bash_aliases
+einbindet.
+.SH BEISPIELE
+Nachsehen, ob das Netz in Reichweite ist, dann verbinden:
+.PP
+.nf
+nmcli device wifi list | grep \-i freifunk
+freifunk
+.fi
+.SH SIEHE AUCH
+.BR nmcli (1)

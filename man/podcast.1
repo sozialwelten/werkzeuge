@@ -1,0 +1,31 @@
+.TH PODCAST 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+podcast \- den Befehl zum Veröffentlichen einer Testaufnahme auf Mastodon anzeigen
+.SH ÜBERSICHT
+.B podcast
+.SH BESCHREIBUNG
+.B podcast
+gibt nur einen Befehl aus und veröffentlicht selbst nichts:
+.PP
+.nf
+toot post "Beschreibung #Hashtag" \-\-media aufnahmetest.wav
+.fi
+.PP
+Den Befehl kopieren, Beschreibung und Hashtags ersetzen und im Ordner der
+Aufnahme ausführen.
+.B toot
+lädt die Datei dann als Anhang zu einem Beitrag im angemeldeten Konto hoch.
+.SH VORAUSSETZUNGEN
+Das Programm
+.BR toot ,
+einmal angemeldet mit
+.BR "toot login" .
+.SH HERKUNFT
+Alias aus der Datei
+.B aliase
+im Repo werkzeuge. Er gilt in jeder Shell, die diese Datei über
+.B ~/.bash_aliases
+einbindet.
+.SH SIEHE AUCH
+.BR aufnahme (1)

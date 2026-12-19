@@ -1,0 +1,25 @@
+.TH BACKGROUND\-NOISE\-ENTERPRISE 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+background\-noise\-enterprise \- tiefes Rauschen zum Konzentrieren abspielen
+.SH ÜBERSICHT
+.B background\-noise\-enterprise
+.SH BESCHREIBUNG
+.B background\-noise\-enterprise
+erzeugt mit
+.BR play (1)
+aus dem Paket sox weißes Rauschen in mono und schickt es dreimal durch einen
+Tiefpass bei 120 Hz. Übrig bleibt ein tiefes Brummen, ähnlich dem
+Maschinenraum eines Raumschiffs. Es läuft über die Standardausgabe des Tons,
+bis es mit Strg+C beendet wird. Die Lautstärke regelt das System.
+.SH VORAUSSETZUNGEN
+Paket sox.
+.SH HERKUNFT
+Alias aus der Datei
+.B aliase
+im Repo werkzeuge. Er gilt in jeder Shell, die diese Datei über
+.B ~/.bash_aliases
+einbindet.
+.SH SIEHE AUCH
+.BR play (1),
+.BR visualisierung (1)

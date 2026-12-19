@@ -1,0 +1,35 @@
+.TH FENSTERLOS 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+fensterlos \- ein Programm von der Konsole gelöst starten
+.SH ÜBERSICHT
+.B fensterlos
+.I programm
+.RI [ argument ...]
+.SH BESCHREIBUNG
+.B fensterlos
+startet
+.I programm
+mit
+.BR setsid (1)
+in einer eigenen Sitzung und kehrt sofort zurück. Standardausgabe und
+Fehlerausgabe werden verworfen. Das Programm läuft weiter, wenn das Terminal
+geschlossen wird, und schreibt nichts hinein.
+.PP
+Weil die Ausgaben verworfen werden, meldet
+.B fensterlos
+auch nicht, wenn das Programm gar nicht startet. Im Zweifel das Programm einmal
+direkt aufrufen.
+.SH HERKUNFT
+Shell-Funktion aus der Datei
+.B aliase
+im Repo werkzeuge. Sie gilt in jeder Shell, die diese Datei über
+.B ~/.bash_aliases
+einbindet.
+.SH BEISPIELE
+.nf
+fensterlos thunderbird
+fensterlos xdg\-open bericht.pdf
+.fi
+.SH SIEHE AUCH
+.BR setsid (1)

@@ -1,0 +1,49 @@
+.TH AUSGABE 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+ausgabe \- Text aus dem aktuellen tmux-Bereich in die Zwischenablage kopieren
+.SH ÜBERSICHT
+.B ausgabe
+.RI [ anzahl ]
+.SH BESCHREIBUNG
+.B ausgabe
+kopiert mit
+.B tmux capture\-pane
+den Text des aktuellen tmux-Bereichs in die Zwischenablage. Das sind alle
+sichtbaren Zeilen und dazu
+.I anzahl
+Zeilen aus dem Verlauf darüber, Vorgabe 40. Umbrochene Zeilen werden wieder zu
+einer Zeile zusammengefügt. Die Meldung danach nennt nur
+.IR anzahl ,
+kopiert wird aber mehr.
+.PP
+Innerhalb von tmux leert
+.B clear
+aus derselben Datei auch den Verlauf. Nach einem
+.B clear
+kopiert
+.B ausgabe
+deshalb nur, was seitdem erschienen ist.
+.PP
+Außerhalb von tmux meldet
+.B ausgabe
+das und endet mit Status 1.
+.SH VORAUSSETZUNGEN
+tmux,
+.B wl\-copy
+aus dem Paket wl-clipboard.
+.SH HERKUNFT
+Shell-Funktion aus der Datei
+.B aliase
+im Repo werkzeuge. Sie gilt in jeder Shell, die diese Datei über
+.B ~/.bash_aliases
+einbindet.
+.SH BEISPIELE
+.nf
+ausgabe
+ausgabe 200
+.fi
+.SH SIEHE AUCH
+.BR tmux (1),
+.BR sitzung (1),
+.BR wl\-copy (1)

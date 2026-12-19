@@ -1,0 +1,52 @@
+.TH SITZUNG 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+sitzung, sitzungen \- benannte tmux-Sitzungen öffnen, wechseln und auflisten
+.SH ÜBERSICHT
+.B sitzung
+.RI [ name ]
+.br
+.B sitzungen
+.SH BESCHREIBUNG
+Gearbeitet wird mit einer benannten
+.BR tmux (1)-Sitzung
+je Assistenz oder Thema, etwa
+.BR gesamt ,
+.B anoxinon
+oder
+.BR bilanz .
+.PP
+.B sitzung
+.I name
+öffnet die Sitzung
+.IR name .
+Außerhalb von tmux hängt es sich an eine laufende Sitzung dieses Namens an oder
+legt sie neu an. Innerhalb von tmux legt es die Sitzung bei Bedarf im
+Hintergrund an und wechselt dorthin. Der Name muss genau stimmen,
+.B bilanz
+wechselt also nicht nach
+.BR bilanz2 .
+.PP
+.B sitzung
+ohne Namen listet die laufenden Sitzungen oder meldet, dass keine läuft.
+.PP
+.B sitzungen
+ruft nur
+.B tmux ls
+auf. Läuft keine Sitzung, kommt die Fehlermeldung von tmux.
+.SH HERKUNFT
+Shell-Funktion und Alias aus der Datei
+.B aliase
+im Repo werkzeuge. Sie gelten in jeder Shell, die diese Datei über
+.B ~/.bash_aliases
+einbindet. Die Einstellungen von tmux stehen in
+.B tmux.conf
+im selben Repo.
+.SH BEISPIELE
+.nf
+sitzung furiphone
+sitzung
+.fi
+.SH SIEHE AUCH
+.BR tmux (1),
+.BR ausgabe (1)

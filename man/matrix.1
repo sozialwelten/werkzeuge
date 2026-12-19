@@ -1,0 +1,44 @@
+.TH MATRIX 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+matrix \- matrix-commander-rs mit den eigenen Zugangsdaten aufrufen
+.SH ÜBERSICHT
+.B matrix
+.RI [ option ...]
+.SH BESCHREIBUNG
+.B matrix
+ruft
+.B matrix\-commander\-rs
+auf und setzt dabei die Zugangsdaten
+.B ~/.local/state/matrix\-commander\-rs/credentials.json
+und den Speicher
+.BR ~/.local/state/matrix\-commander\-rs/store .
+Alle weiteren Optionen gehen unverändert an matrix-commander-rs. Die
+Zugangsdaten liegen damit getrennt von den Programmdateien, die
+.BR matrix\-commander\-aktualisieren (1)
+verwaltet.
+.PP
+Angelegt werden die Zugangsdaten einmal mit
+.B \-\-login password
+und danach in einem anderen Client mit
+.B \-\-verify emoji
+bestätigt. Das README des Repos werkzeuge beschreibt das im Abschnitt
+matrix-senden.
+.SH VORAUSSETZUNGEN
+.B matrix\-commander\-rs
+im Suchpfad, installiert mit
+.BR matrix\-commander\-aktualisieren .
+.SH HERKUNFT
+Shell-Funktion aus der Datei
+.B aliase
+im Repo werkzeuge. Sie gilt in jeder Shell, die diese Datei über
+.B ~/.bash_aliases
+einbindet.
+.SH BEISPIELE
+.nf
+matrix \-\-joined\-rooms
+matrix \-\-help
+.fi
+.SH SIEHE AUCH
+.BR matrix\-senden (1),
+.BR matrix\-commander\-aktualisieren (1)
