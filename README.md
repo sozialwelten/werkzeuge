@@ -267,7 +267,7 @@ Gearbeitet wird mit einer benannten Sitzung je Assistenz oder Thema, etwa `gesam
     sitzungen      dasselbe
     ausgabe [N]    kopiert die letzten N Zeilen des aktuellen Fensters in die Zwischenablage, Vorgabe 40
 
-Die wichtigsten Tasten, jeweils nach Strg+b: `d` koppelt ab, die Sitzung läuft im Hintergrund weiter. `$` benennt die Sitzung um. `[` schaltet in den Blättermodus, Bild hoch und Bild runter blättern, `q` beendet ihn. `c` öffnet ein neues Fenster, `n` und `p` wechseln zwischen den Fenstern. `y` kopiert den sichtbaren Inhalt des Fensters in die Zwischenablage, `Y` den ganzen Verlauf. Hängt die grafische Oberfläche, geht es auf einer Textkonsole (Strg+Alt+F3) mit `tmux attach -t NAME` weiter.
+Die wichtigsten Tasten, jeweils nach Strg+b: `d` koppelt ab, die Sitzung läuft im Hintergrund weiter. `$` benennt die Sitzung um. `[` schaltet in den Blättermodus, Bild hoch und Bild runter blättern, `q` beendet ihn. `c` öffnet ein neues Fenster, `n` und `p` wechseln zwischen den Fenstern. `y` kopiert die Ausgabe seit dem letzten `clear` in die Zwischenablage, auch wenn sie länger als das Fenster ist, `Y` nur den sichtbaren Inhalt. Bleibt nach dem Markieren mit der Maus die Markierung stehen, hat tmux das Loslassen nicht mitbekommen und noch nicht kopiert: Enter oder Alt+w kopiert sie und beendet den Kopiermodus, `q` oder Esc beendet ohne Kopieren. Hängt die grafische Oberfläche, geht es auf einer Textkonsole (Strg+Alt+F3) mit `tmux attach -t NAME` weiter.
 
 Gebraucht werden `tmux` und `wl-copy` (Paket `wl-clipboard`).
 
