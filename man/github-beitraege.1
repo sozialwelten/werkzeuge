@@ -16,15 +16,21 @@ alle offenen Pull Requests, die das angemeldete Konto eröffnet hat.
 .B Offene Issues
 alle offenen Issues, die das Konto eröffnet hat.
 .TP
-.B Offene Issues und PRs mit eigenem Kommentar
-offene Issues und Pull Requests anderer, in denen das Konto kommentiert hat.
+.B Offene Issues und PRs anderer mit eigenem Kommentar
+offene Issues und Pull Requests anderer, unter denen das Konto kommentiert hat.
+Abgefragt werden die letzten 100 eigenen Kommentare direkt über die
+GraphQL-Schnittstelle, nicht über die Suche, weil die Suche mit
+.B commenter:
+Kommentare übersieht, die nicht im Suchindex stehen. Kommentare nur an
+Codezeilen oder in Reviews erfasst dieser Abschnitt nicht.
 .TP
 .B Geschlossen oder gemergt
 Issues und Pull Requests, an denen das Konto beteiligt war und die in den
 letzten sieben Tagen geschlossen oder gemergt wurden. Beteiligt heißt
 eröffnet, kommentiert, erwähnt oder zugewiesen. Je Eintrag steht darunter der
 letzte Beitrag mit Konto und Zeit, bei Pull Requests auch Kommentare im Code
-und Reviews.
+und Reviews. Dieser und der folgende Abschnitt beruhen auf der Suche von GitHub
+und können Einträge übersehen, die nicht im Suchindex stehen.
 .TP
 .B Neuestes Release
 für jedes fremde Projekt aus den offenen Einträgen und den Einträgen der
