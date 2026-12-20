@@ -73,7 +73,10 @@ _github_beitraege() {
   seit2=$(date -u -d '2 days ago' +%Y-%m-%dT%H:%M:%SZ)
   echo "== Offene Pull Requests =="; gh search prs --author=@me --state=open --sort=updated
   echo "== Offene Issues =="; gh search issues --author=@me --state=open --sort=updated
-  echo "== Offene Issues und PRs mit eigenem Kommentar =="; gh search issues --commenter=@me --include-prs --state=open --sort=updated -- "-author:$ich"
+  # eigene Kommentare direkt abfragen: die Suche mit commenter: hat Lücken im Index (#297 fehlte am 20.12.2026)
+  echo "== Offene Issues und PRs anderer mit eigenem Kommentar =="
+  gh api graphql -f query='query{viewer{issueComments(last:100){nodes{pullRequest{number state title author{login} repository{nameWithOwner}} issue{number state title author{login} repository{nameWithOwner}}}}}}' \
+    --jq '.data.viewer.issueComments.nodes[] | (.pullRequest // .issue) | select(.state=="OPEN") | select(.author.login != "'"$ich"'") | "\(.repository.nameWithOwner)#\(.number)  von \(.author.login)  \(.title)"' </dev/null | sort -u
   echo "== Geschlossen oder gemergt seit $(date -d "$seit" +%d.%m.), mit letztem Beitrag =="
   gh api -X GET search/issues -f q="involves:$ich is:closed closed:>=$seit" -f sort=updated -f per_page=30 \
     --jq '.items[] | [(.repository_url | sub(".*/repos/"; "")), (.number | tostring), (if .pull_request.merged_at then "gemergt" elif .pull_request then "PR geschlossen" else "geschlossen" end), .closed_at[:10], .title] | @tsv' </dev/null |
