@@ -49,21 +49,29 @@ sucht es den Direktchat mit dieser Person: einen Raum ohne eigenen Namen, in
 dem außer dem eigenen Konto genau diese Person ist. Der Anfang der Matrix-ID
 oder ein Teil des Anzeigenamens reicht, solange er eindeutig ist. Einen neuen
 Direktchat legt es nicht an.
-.SS Räume ab Raumversion 12
-Solche Räume haben IDs ohne Serverteil. matrix-commander-rs 0.13.0 hängt daran
-den eigenen Homeserver an und findet sie nicht mehr. Im Hauptzweig des
-Projekts ist das behoben, aber noch nicht veröffentlicht.
-.B \-\-raeume
-markiert diese Räume als „nicht erreichbar“,
-.B \-\-direkt
-lässt sie aus und sagt das dazu.
+.SS Verbindung
+Das Werkzeug spricht den Homeserver direkt über die Client-Server-API an:
+.B GET /joined_rooms
+für die Raumliste, dazu je Raum Art, Hauptalias und Name aus dem Raumzustand,
+.B GET /rooms/{id}/joined_members
+für Direktchats,
+.B GET /directory/room/{alias}
+für einen Alias, der nicht der Hauptalias eines Raums ist, und
+.B PUT /rooms/{id}/send/m.room.message/{txn}
+zum Senden. Einen Sync braucht es nicht. Solange die Räume gelesen werden,
+steht ein Hinweis da. Jede Anfrage wartet höchstens 30 Sekunden. Räume ab
+Raumversion 12, deren IDs keinen Serverteil haben, gehen wie alle anderen.
+Nachrichten gehen unverschlüsselt hinaus. Ist der Zielraum verschlüsselt, was
+bei Direktchats häufig ist, bricht das Werkzeug vor der Rückfrage ab.
 .SH OPTIONEN
 .TP
 .B \-z
 Text aus der Zwischenablage. Erst den Befehl starten, dann kopieren und Enter.
 .TP
 .B \-\-markdown
-Text als Markdown senden, sonst als reinen Text.
+Text als Markdown senden, sonst als reinen Text. Braucht das Python-Modul
+.B markdown
+(Paket python3-markdown).
 .TP
 .BR \-\-raeume " [\fISUCHE\fR]"
 Räume mit Name und Alias auflisten, Spaces markiert.
@@ -73,10 +81,9 @@ Direktchats mit der jeweils anderen Person auflisten.
 .SH DATEIEN
 .TP
 .B ~/.local/state/matrix-commander-rs/
-Zugangsdaten von matrix-commander-rs
-.RB ( credentials.json ,
-.BR store ),
-abweichend über
+Zugangsdaten von matrix-commander-rs, gelesen werden aus
+.B credentials.json
+Homeserver, Matrix-ID und Zugangstoken, abweichend über
 .BR MATRIX_COMMANDER_DATEN .
 .TP
 .B ~/.local/state/matrix-commander-rs/gesendet.log

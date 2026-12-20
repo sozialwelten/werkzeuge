@@ -20,26 +20,28 @@ Vor dem Senden stehen Raum und Text noch einmal da, gesendet wird erst nach „j
 Ohne --markdown geht der Text als reiner Text hinaus. Jede gesendete Nachricht
 kommt mit Zeit, Raum und Zeichenzahl, ohne den Text selbst, in gesendet.log.
 
-Nutzt matrix-commander-rs mit den Zugangsdaten aus ~/.local/state/matrix-commander-rs
-(credentials.json und store), abweichend über MATRIX_COMMANDER_DATEN.
+Spricht den Homeserver direkt über die Client-Server-API an, ohne Sync, und
+sendet unverschlüsselt. Verschlüsselte Räume lehnt es ab. Zugang
+aus credentials.json von matrix-commander-rs in ~/.local/state/matrix-commander-rs,
+abweichend über MATRIX_COMMANDER_DATEN.
 """
 
 import json
 import os
-import re
-import shutil
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
 DATEN = Path(os.environ.get("MATRIX_COMMANDER_DATEN", Path.home() / ".local/state/matrix-commander-rs"))
-PROGRAMM = "matrix-commander-rs"
-FELD = re.compile(r'"(?:[^"\\]|\\.)*"|null|\[[^\]]*\]')
-# Räume ab Raumversion 12 haben IDs ohne Serverteil (! und 43 Zeichen). matrix-commander-rs
-# 0.13.0 hängt an solche IDs den eigenen Homeserver an und findet sie dann nicht mehr.
-# Behoben im Hauptzweig des Projekts, aber noch in keinem Release.
-OHNE_SERVER = re.compile(r"^![A-Za-z0-9_-]{43}$")
+WARTEZEIT = 30
+GLEICHZEITIG = 8
+_zugang = None
 
 
 def fehler(text):
@@ -47,63 +49,84 @@ def fehler(text):
     sys.exit(1)
 
 
-def aufruf(*args, eingabe=None):
-    if not shutil.which(PROGRAMM):
-        fehler(f"{PROGRAMM} fehlt, installieren mit: matrix-commander-aktualisieren")
-    befehl = [PROGRAMM, "-c", str(DATEN / "credentials.json"), "-s", str(DATEN / "store"), *args]
-    if eingabe is None:
-        # Ohne eigene Eingabe bekommt das Programm /dev/null, sonst liest es die
-        # Standardeingabe des Aufrufers mit, etwa in Schleifen über eine Pipe.
-        return subprocess.run(befehl, stdin=subprocess.DEVNULL, capture_output=True, text=True)
-    return subprocess.run(befehl, input=eingabe, capture_output=True, text=True)
+def zugang():
+    global _zugang
+    if _zugang is None:
+        datei = DATEN / "credentials.json"
+        try:
+            d = json.loads(datei.read_text())
+        except (OSError, ValueError) as e:
+            fehler(f"Zugangsdaten nicht lesbar ({datei}): {e}")
+        if not d.get("homeserver") or not d.get("access_token") or not d.get("user_id"):
+            fehler(f"in {datei} fehlen homeserver, access_token oder user_id")
+        _zugang = {"server": d["homeserver"].rstrip("/"), "token": d["access_token"], "ich": d["user_id"]}
+    return _zugang
 
 
-def wert(feld):
-    return None if feld == "null" else json.loads(feld) if feld.startswith('"') else feld
+def api(methode, pfad, daten=None, fehlt_ok=False):
+    """Ruft /_matrix/client/v3/PFAD auf. Mit fehlt_ok gibt M_NOT_FOUND None zurück."""
+    z = zugang()
+    anfrage = urllib.request.Request(
+        f"{z['server']}/_matrix/client/v3/{pfad}", method=methode,
+        data=None if daten is None else json.dumps(daten).encode(),
+        headers={"Authorization": f"Bearer {z['token']}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(anfrage, timeout=WARTEZEIT) as antwort:
+            return json.load(antwort)
+    except urllib.error.HTTPError as e:
+        try:
+            inhalt = json.load(e)
+        except ValueError:
+            inhalt = {}
+        if fehlt_ok and e.code == 404:
+            return None
+        fehler(f"{methode} {pfad.split('?')[0]}: HTTP {e.code} {inhalt.get('errcode', '')} {inhalt.get('error', '')}".rstrip())
+    except (urllib.error.URLError, TimeoutError) as e:
+        fehler(f"keine Antwort von {z['server']} ({getattr(e, 'reason', e)})")
+
+
+def q(teil):
+    return urllib.parse.quote(teil, safe="")
+
+
+def zustand(raum, art):
+    return api("GET", f"rooms/{q(raum)}/state/{q(art)}", fehlt_ok=True) or {}
+
+
+def raum_lesen(raum):
+    return {"id": raum,
+            "art": zustand(raum, "m.room.create").get("type"),
+            "alias": zustand(raum, "m.room.canonical_alias").get("alias") or "",
+            "name": zustand(raum, "m.room.name").get("name") or ""}
 
 
 def raeume():
-    """Liest die Raumliste von matrix-commander-rs: ID, Art, Alias, Name, Thema."""
-    lauf = aufruf("--joined-rooms")
-    liste = []
-    for zeile in lauf.stdout.splitlines():
-        if not zeile.startswith("Room:"):
-            continue
-        f = FELD.findall(zeile)
-        if len(f) < 6:
-            continue
-        liste.append({"id": wert(f[0]), "art": wert(f[1]), "alias": wert(f[2]) or "", "name": wert(f[4]) or "",
-                      "thema": wert(f[5]) or ""})
-    if not liste:
-        fehler("keine Räume gelesen. Ausgabe von matrix-commander-rs:\n" + (lauf.stderr or lauf.stdout)[-800:])
-    return liste
+    """Räume, in denen das Konto Mitglied ist, mit Art, Alias und Name."""
+    print(f"Lese Räume von {zugang()['server']} …", file=sys.stderr, flush=True)
+    ids = api("GET", "joined_rooms").get("joined_rooms", [])
+    if not ids:
+        fehler("keine Räume gelesen, das Konto ist in keinem Raum Mitglied")
+    with ThreadPoolExecutor(GLEICHZEITIG) as pool:
+        return list(pool.map(raum_lesen, ids))
 
 
 def direktchats(liste):
     """Räume ohne Namen mit genau zwei Mitgliedern, mit der jeweils anderen Person."""
-    ich = next((z.strip() for z in aufruf("--whoami").stdout.splitlines() if z.strip().startswith("@")), "")
-    if not ich:
-        fehler("eigene Matrix-ID nicht ermittelt (matrix --whoami)")
-    ohne_namen = [r["id"] for r in liste if not r["name"] and r["art"] != "m.space" and not OHNE_SERVER.match(r["id"])]
-    if not ohne_namen:
-        return []
-    lauf = aufruf("--joined-members", *ohne_namen)
-    mitglieder = {}
-    for zeile in lauf.stdout.splitlines():
-        if not zeile.startswith("Room:") or "Member:" not in zeile:
-            continue
-        f = FELD.findall(zeile)
-        if len(f) < 3 or not f[-1].startswith('"'):
-            continue
-        if wert(f[-1]) != "join":
-            continue
-        mitglieder.setdefault(wert(f[0]), []).append((wert(f[1]), wert(f[2]) or ""))
+    ich = zugang()["ich"]
+    ohne_namen = [r["id"] for r in liste if not r["name"] and r["art"] != "m.space"]
+
+    def mitglieder(raum):
+        return raum, api("GET", f"rooms/{q(raum)}/joined_members").get("joined", {})
+
+    with ThreadPoolExecutor(GLEICHZEITIG) as pool:
+        ergebnis = list(pool.map(mitglieder, ohne_namen))
     chats = []
-    for raum, leute in mitglieder.items():
-        andere = [m for m in leute if m[0] != ich]
+    for raum, leute in ergebnis:
+        andere = [p for p in leute if p != ich]
         if len(leute) == 2 and len(andere) == 1:
-            chats.append({"id": raum, "alias": "", "name": "", "art": "direkt",
-                          "person": andere[0][0], "anzeigename": andere[0][1]})
+            person = andere[0]
+            chats.append({"id": raum, "alias": "", "name": "", "art": "direkt", "person": person,
+                          "anzeigename": (leute[person] or {}).get("display_name") or ""})
     return chats
 
 
@@ -116,24 +139,11 @@ def direkt_finden(angabe, liste):
     if len(treffer) == 1:
         return treffer[0]
     if not treffer:
-        hinweis_unerreichbar(liste)
         fehler(f"kein Direktchat mit „{angabe}“ gefunden. Überblick: matrix-senden --direkt")
     print(f"„{angabe}“ passt auf {len(treffer)} Direktchats, bitte die volle Matrix-ID angeben:", file=sys.stderr)
     for c in treffer:
         print("  " + anzeige(c), file=sys.stderr)
     sys.exit(1)
-
-
-def unerreichbar(liste):
-    return [r for r in liste if OHNE_SERVER.match(r["id"])]
-
-
-def hinweis_unerreichbar(liste):
-    n = len(unerreichbar(liste))
-    if n:
-        print(f"Hinweis: {n} Räume haben eine Raum-ID ohne Serverteil (Raumversion 12). matrix-commander-rs "
-              "kann sie in der installierten Fassung nicht ansprechen, sie fehlen hier. Neue Fassung prüfen: "
-              "matrix-commander-aktualisieren --pruefen", file=sys.stderr)
 
 
 def anzeige(r):
@@ -146,10 +156,19 @@ def finden(angabe, liste):
     ziele = [r for r in liste if r["art"] != "m.space"]
     if angabe.startswith(("!", "#")):
         treffer = [r for r in liste if angabe in (r["id"], r["alias"])]
-        if treffer and treffer[0]["art"] == "m.space":
+        if not treffer and angabe.startswith("#"):
+            # Ein Alias, der nicht der Hauptalias ist, über das Verzeichnis auflösen.
+            aufgeloest = api("GET", f"directory/room/{q(angabe)}", fehlt_ok=True)
+            if not aufgeloest:
+                fehler(f"den Alias „{angabe}“ kennt das Verzeichnis nicht")
+            treffer = [r for r in liste if r["id"] == aufgeloest["room_id"]]
+            if not treffer:
+                fehler(f"„{angabe}“ gehört zu einem Raum, in dem das Konto nicht Mitglied ist")
+        if not treffer:
+            fehler(f"in keinem Raum mit der ID „{angabe}“ Mitglied. Überblick: matrix-senden --raeume")
+        if treffer[0]["art"] == "m.space":
             fehler(f"„{angabe}“ ist ein Space, kein Raum")
-        return treffer[0] if treffer else {"id": angabe, "alias": angabe if angabe.startswith("#") else "",
-                                           "name": "", "art": None}
+        return treffer[0]
     klein = angabe.lower()
     if any(r["art"] == "m.space" and klein in (r["name"].lower(), r["alias"].lower()) for r in liste):
         fehler(f"„{angabe}“ ist ein Space, kein Raum. Die Räume darin zeigt: matrix-senden --raeume")
@@ -160,12 +179,23 @@ def finden(angabe, liste):
     if len(teil) == 1:
         return teil[0]
     if not teil:
-        hinweis_unerreichbar(liste)
         fehler(f"kein Raum passt zu „{angabe}“. Überblick: matrix-senden --raeume")
     print(f"„{angabe}“ passt auf {len(teil)} Räume, bitte genauer angeben, etwa mit Alias oder ID:", file=sys.stderr)
     for r in teil:
         print("  " + anzeige(r), file=sys.stderr)
     sys.exit(1)
+
+
+def nachricht(text, markdown):
+    inhalt = {"msgtype": "m.text", "body": text}
+    if markdown:
+        try:
+            import markdown as md
+        except ImportError:
+            fehler("für --markdown fehlt das Python-Modul markdown (Paket python3-markdown)")
+        inhalt["format"] = "org.matrix.custom.html"
+        inhalt["formatted_body"] = md.markdown(text, extensions=["fenced_code", "sane_lists"]).strip()
+    return inhalt
 
 
 def main():
@@ -175,9 +205,7 @@ def main():
         return
     if a[0] == "--direkt":
         suche = " ".join(a[1:]).lower()
-        liste = raeume()
-        hinweis_unerreichbar(liste)
-        for c in sorted(direktchats(liste), key=lambda c: c["person"].lower()):
+        for c in sorted(direktchats(raeume()), key=lambda c: c["person"].lower()):
             if suche and suche not in (c["person"] + " " + c["anzeigename"]).lower():
                 continue
             print(anzeige(c))
@@ -187,9 +215,7 @@ def main():
         for r in sorted(raeume(), key=lambda r: r["name"].lower()):
             if suche and suche not in (r["name"] + r["alias"]).lower():
                 continue
-            marke = "[Space] " if r["art"] == "m.space" else ""
-            marke += "[nicht erreichbar] " if OHNE_SERVER.match(r["id"]) else ""
-            print(marke + anzeige(r))
+            print(("[Space] " if r["art"] == "m.space" else "") + anzeige(r))
         return
 
     markdown = "--markdown" in a
@@ -206,16 +232,13 @@ def main():
     text = text.strip("\n")
     if not text.strip():
         fehler("der Text ist leer")
+    inhalt = nachricht(text, markdown)
 
     liste = raeume()
-    if rest[0].startswith("@"):
-        ziel = direkt_finden(rest[0], liste)
-    else:
-        ziel = finden(rest[0], liste)
-    if OHNE_SERVER.match(ziel["id"]):
-        fehler(f"{anzeige(ziel)} hat eine Raum-ID ohne Serverteil (Raumversion 12). Die installierte Fassung von "
-               "matrix-commander-rs kann diesen Raum nicht ansprechen. Neue Fassung prüfen: "
-               "matrix-commander-aktualisieren --pruefen")
+    ziel = direkt_finden(rest[0], liste) if rest[0].startswith("@") else finden(rest[0], liste)
+    if zustand(ziel["id"], "m.room.encryption"):
+        fehler(f"{anzeige(ziel)} ist verschlüsselt. matrix-senden sendet nur unverschlüsselt, "
+               "dort also nichts. Für diesen Raum einen Client mit Verschlüsselung nehmen.")
     print(f"Raum:    {anzeige(ziel)}")
     print(f"Format:  {'Markdown' if markdown else 'reiner Text'}, {len(text)} Zeichen")
     print("-" * 60)
@@ -231,9 +254,8 @@ def main():
         print("Nicht gesendet.")
         return
 
-    lauf = aufruf("-r", ziel["id"], "-m", "-", *(["--markdown"] if markdown else []), eingabe=text)
-    if lauf.returncode != 0:
-        fehler("Senden fehlgeschlagen:\n" + (lauf.stderr or lauf.stdout)[-800:])
+    vorgang = f"matrix-senden-{time.time_ns()}"
+    api("PUT", f"rooms/{q(ziel['id'])}/send/m.room.message/{vorgang}", inhalt)
     with open(DATEN / "gesendet.log", "a", encoding="utf-8") as log:
         wer = ziel.get("person") or ziel["name"] or ziel["alias"]
         log.write(f"{datetime.now():%Y-%m-%d %H:%M}\t{wer}\t{ziel['id']}\t{len(text)} Zeichen\n")
