@@ -559,14 +559,23 @@ def server_zugang(prof):
     felder = {}
     with open(os.path.join(prof, "prefs.js"), encoding="utf-8", errors="replace") as f:
         for zeile in f:
-            m = re.match(r'user_pref\("mail\.server\.(server\d+)\.(type|hostName|userName|port|socketType|directory-rel|name)",\s*"?(.*?)"?\);', zeile)
+            m = re.match(r'user_pref\("mail\.server\.(server\d+)\.(type|hostname|hostName|realhostname|userName|realuserName|port|socketType|directory-rel|name)",\s*"?(.*?)"?\);', zeile)
             if m:
-                felder.setdefault(m.group(1), {})[m.group(2)] = m.group(3)
+                felder.setdefault(m.group(1), {})[m.group(2).lower()] = m.group(3)
     ergebnis = {}
     for werte in felder.values():
         if werte.get("type") != "imap" or "directory-rel" not in werte:
             continue
-        ergebnis[werte["directory-rel"].replace("[ProfD]", "")] = werte
+        # Thunderbird schreibt hostname klein; nach einer Änderung in den
+        # Kontoeinstellungen stehen die gültigen Werte in realhostname und realusername
+        host = werte.get("realhostname") or werte.get("hostname")
+        benutzer = werte.get("realusername") or werte.get("username")
+        if not host or not benutzer:
+            continue
+        ergebnis[werte["directory-rel"].replace("[ProfD]", "")] = {
+            "hostName": host, "userName": benutzer,
+            "port": werte.get("port", ""), "socketType": werte.get("sockettype", ""),
+        }
     return ergebnis
 
 
