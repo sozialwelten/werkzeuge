@@ -11,9 +11,11 @@ Unterbefehle:
   post ordner
   post entwurf --an ADRESSE [--cc ADRESSE] --betreff TEXT [--anhang PFAD ...]
                (-z | --text DATEI)
+  post verschiebe (ID ... --nach ORDNER | --liste DATEI) [--anlegen] [--schreiben]
 
 Nur Python-Standardbibliothek. Liest die mbox-Dateien von Thunderbird,
-schreibt nie hinein.
+schreibt nie hinein. Nur verschiebe spricht per IMAP mit dem Mailserver und
+fragt dafür nach dem Passwort.
 """
 
 import argparse
@@ -23,13 +25,16 @@ import email
 import email.header
 import email.policy
 import email.utils
+import getpass
 import glob
 import hashlib
 import html
+import imaplib
 import json
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 from email.parser import BytesHeaderParser
@@ -546,10 +551,232 @@ def cmd_entwurf(a):
     print("Entwurf in Thunderbird geöffnet. Prüfen und selbst absenden.")
 
 
+# ---------------------------------------------------------------- Verschieben
+
+def server_zugang(prof):
+    """Liefert je Serververzeichnis (etwa ImapMail/w014fcec.kasserver.com) die
+    Zugangsdaten ohne Passwort aus prefs.js."""
+    felder = {}
+    with open(os.path.join(prof, "prefs.js"), encoding="utf-8", errors="replace") as f:
+        for zeile in f:
+            m = re.match(r'user_pref\("mail\.server\.(server\d+)\.(type|hostName|userName|port|socketType|directory-rel|name)",\s*"?(.*?)"?\);', zeile)
+            if m:
+                felder.setdefault(m.group(1), {})[m.group(2)] = m.group(3)
+    ergebnis = {}
+    for werte in felder.values():
+        if werte.get("type") != "imap" or "directory-rel" not in werte:
+            continue
+        ergebnis[werte["directory-rel"].replace("[ProfD]", "")] = werte
+    return ergebnis
+
+
+def imap_teile(prof, pfad):
+    """Serververzeichnis und Ordnerteile, wie Thunderbird sie auf der Platte ablegt."""
+    teile = os.path.relpath(pfad, prof).split(os.sep)
+    if teile[0] != "ImapMail" or len(teile) < 3:
+        return None, None
+    ordner = [t[:-4] if t.endswith(".sbd") else t for t in teile[2:]]
+    return os.path.join(teile[0], teile[1]), ordner
+
+
+def mutf7_kodieren(name):
+    """Ordnernamen in modifiziertes UTF-7 für IMAP umsetzen, Gegenstück zu mutf7_dekodieren."""
+    teile, puffer = [], []
+
+    def leeren():
+        if puffer:
+            b = base64.b64encode("".join(puffer).encode("utf-16-be")).decode().rstrip("=").replace("/", ",")
+            teile.append("&" + b + "-")
+            puffer.clear()
+    for z in name:
+        if 0x20 <= ord(z) <= 0x7e:
+            leeren()
+            teile.append("&-" if z == "&" else z)
+        else:
+            puffer.append(z)
+    leeren()
+    return "".join(teile)
+
+
+def imap_name(teile, trenner):
+    return trenner.join(teile)
+
+
+def zitiert(name):
+    return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def imap_verbinden(zugang):
+    host = zugang["hostName"]
+    art = zugang.get("socketType", "")
+    port = int(zugang.get("port") or (993 if art == "3" else 143))
+    kontext = ssl.create_default_context()
+    if art == "3":
+        conn = imaplib.IMAP4_SSL(host, port, ssl_context=kontext)
+    elif art == "2":
+        conn = imaplib.IMAP4(host, port)
+        conn.starttls(ssl_context=kontext)
+    else:
+        sys.exit(f"{host}: Verbindung ohne Verschlüsselung, abgebrochen.")
+    passwort = getpass.getpass(f"Passwort für {zugang['userName']} auf {host}: ")
+    try:
+        conn.login(zugang["userName"], passwort)
+    except imaplib.IMAP4.error as e:
+        sys.exit(f"Anmeldung abgelehnt: {e}")
+    finally:
+        del passwort
+    return conn
+
+
+def imap_trenner(conn):
+    typ, daten = conn.list('""', '""')
+    if typ == "OK" and daten and daten[0]:
+        m = re.search(rb'\) "(.)"', daten[0])
+        if m:
+            return m.group(1).decode()
+    return "/"
+
+
+def auftraege_verschieben(a):
+    """Liefert (ID, Zielordner) aus den Argumenten oder aus --liste."""
+    auftraege = []
+    if a.ids:
+        if not a.nach:
+            sys.exit("Zu IDs gehört --nach ORDNER.")
+        auftraege += [(kid, a.nach) for kid in a.ids]
+    if a.liste:
+        quelle = sys.stdin if a.liste == "-" else open(a.liste, encoding="utf-8")
+        with quelle:
+            for nr, zeile in enumerate(quelle, 1):
+                zeile = zeile.strip()
+                if not zeile or zeile.startswith("#"):
+                    continue
+                teile = zeile.split(None, 1)
+                if len(teile) != 2:
+                    sys.exit(f"--liste, Zeile {nr}: erwartet wird ID und Zielordner")
+                auftraege.append((teile[0], teile[1].strip()))
+    if not auftraege:
+        sys.exit("Keine Mails angegeben: IDs mit --nach oder --liste DATEI.")
+    return auftraege
+
+
+def cmd_verschiebe(a):
+    auftraege = auftraege_verschieben(a)
+    daten = index_aktualisieren()
+    prof = profil()
+    zugaenge = server_zugang(prof)
+    ordner_pfade = {name: pfad for pfad, name in mbox_dateien(prof)}
+    nach_konto = {}
+    anlegen = set()
+    fehler = 0
+    gesucht = {kid for kid, _ in auftraege}
+    gefunden = {}
+    for pfad, name, m in alle_nachrichten(daten):
+        kid = kurz_id(pfad, m)
+        if kid in gesucht and kid not in gefunden:
+            gefunden[kid] = (pfad, name, m)
+    for kid, nach in auftraege:
+        nach = nach.strip("/")
+        if kid not in gefunden:
+            print(f"  {kid}  unbekannte ID, übersprungen")
+            fehler += 1
+            continue
+        pfad, name, m = gefunden[kid]
+        konto_verz, quelle = imap_teile(prof, pfad)
+        if konto_verz not in zugaenge:
+            print(f"  {kid}  kein IMAP-Konto ({name}), übersprungen")
+            fehler += 1
+            continue
+        if not m["mid"]:
+            print(f"  {kid}  ohne Message-ID, nicht eindeutig zu finden, übersprungen")
+            fehler += 1
+            continue
+        konto = name.split("/", 1)[0]
+        ziel_anzeige = f"{konto}/{nach}"
+        if ziel_anzeige in ordner_pfade:
+            _, ziel = imap_teile(prof, ordner_pfade[ziel_anzeige])
+        elif a.anlegen:
+            ziel = [mutf7_kodieren(t) for t in nach.split("/")]
+            anlegen.add((konto_verz, tuple(ziel)))
+        else:
+            print(f"  {kid}  Zielordner {ziel_anzeige} unbekannt, übersprungen (mit --anlegen anlegen)")
+            fehler += 1
+            continue
+        if ziel == quelle:
+            print(f"  {kid}  liegt schon in {ziel_anzeige}")
+            continue
+        nach_konto.setdefault(konto_verz, []).append((kid, name, quelle, ziel, m, nach))
+    for eintraege in nach_konto.values():
+        for kid, name, _q, _z, m, nach in eintraege:
+            print(f"  {kid}  {anzeige_datum(m['d'])}  {name_kurz(m['von']):<22.22}  {m['betreff'][:40]:<40.40}  {name.split('/', 1)[0]}: {name.split('/', 1)[1]} -> {nach}")
+    for _verz, ziel in sorted(anlegen):
+        print(f"  neuer Ordner: {'/'.join(mutf7_dekodieren(t) for t in ziel)}")
+    if not nach_konto:
+        print("Nichts zu verschieben.")
+        sys.exit(1 if fehler else 0)
+    if not a.schreiben:
+        print("Probelauf, nichts verschoben. Mit --schreiben verschieben.")
+        return
+    if "MOVE" not in imaplib.Commands:
+        imaplib.Commands["MOVE"] = ("SELECTED",)
+    bewegt = 0
+    for konto_verz, eintraege in nach_konto.items():
+        conn = imap_verbinden(zugaenge[konto_verz])
+        try:
+            trenner = imap_trenner(conn)
+            kann_move = "MOVE" in conn.capabilities
+            kann_uidplus = "UIDPLUS" in conn.capabilities
+            for verz, ziel in sorted(anlegen):
+                if verz != konto_verz:
+                    continue
+                name = imap_name(list(ziel), trenner)
+                typ, liste = conn.list('""', zitiert(name))
+                if typ == "OK" and liste and liste[0]:
+                    continue
+                typ, _ = conn.create(zitiert(name))
+                if typ != "OK":
+                    sys.exit(f"Ordner {name} ließ sich nicht anlegen.")
+                conn.subscribe(zitiert(name))
+                print(f"  angelegt: {'/'.join(mutf7_dekodieren(t) for t in ziel)}")
+            nach_quelle = {}
+            for e in eintraege:
+                nach_quelle.setdefault(tuple(e[2]), []).append(e)
+            for quelle, liste in nach_quelle.items():
+                typ, _ = conn.select(zitiert(imap_name(list(quelle), trenner)))
+                if typ != "OK":
+                    print(f"  Ordner {'/'.join(quelle)} lässt sich nicht öffnen, {len(liste)} Mails übersprungen")
+                    continue
+                for kid, _name, _q, ziel, m, _nach in liste:
+                    typ, treffer = conn.uid("SEARCH", "HEADER", "Message-ID", zitiert(m["mid"]))
+                    uids = treffer[0].split() if typ == "OK" and treffer and treffer[0] else []
+                    if len(uids) != 1:
+                        print(f"  {kid}  auf dem Server {len(uids)}-mal gefunden, übersprungen")
+                        continue
+                    uid = uids[0].decode()
+                    zielname = zitiert(imap_name(ziel, trenner))
+                    if kann_move:
+                        typ, _ = conn.uid("MOVE", uid, zielname)
+                    else:
+                        typ, _ = conn.uid("COPY", uid, zielname)
+                        if typ == "OK":
+                            conn.uid("STORE", uid, "+FLAGS.SILENT", r"(\Deleted)")
+                            if kann_uidplus:
+                                conn.uid("EXPUNGE", uid)
+                    if typ == "OK":
+                        bewegt += 1
+                        print(f"  {kid}  verschoben")
+                    else:
+                        print(f"  {kid}  nicht verschoben ({typ})")
+                conn.close()
+        finally:
+            conn.logout()
+    print(f"Verschoben: {bewegt}. Thunderbird übernimmt das beim nächsten Abgleich, bis dahin zeigt post noch den alten Ort.")
+
+
 # ---------------------------------------------------------------- main
 
 def main():
-    p = argparse.ArgumentParser(prog="post", description="Thunderbird von der Konsole: suchen, zeigen, Anhänge holen, Entwürfe öffnen.")
+    p = argparse.ArgumentParser(prog="post", description="Thunderbird von der Konsole: suchen, zeigen, Anhänge holen, Entwürfe öffnen, Mails verschieben.")
     sp = p.add_subparsers(dest="befehl", required=True)
 
     s = sp.add_parser("suche", help="Mails suchen (Absender, Empfänger, Betreff; mit --text auch im Inhalt)")
@@ -590,6 +817,14 @@ def main():
     e.add_argument("-z", action="store_true", help="Mailtext aus der Zwischenablage")
     e.add_argument("--text", help="Mailtext aus Datei")
     e.set_defaults(f=cmd_entwurf)
+
+    v = sp.add_parser("verschiebe", help="Mails per IMAP in einen anderen Ordner desselben Kontos verschieben")
+    v.add_argument("ids", nargs="*", metavar="ID")
+    v.add_argument("--nach", help="Zielordner wie in post ordner, ohne Konto, etwa INBOX/Hackerkultur/FSFE")
+    v.add_argument("--liste", metavar="DATEI", help="Datei mit je einer Zeile ID und Zielordner, - für die Standardeingabe")
+    v.add_argument("--anlegen", action="store_true", help="fehlende Zielordner auf dem Server anlegen und abonnieren")
+    v.add_argument("--schreiben", action="store_true", help="wirklich verschieben, sonst nur Probelauf")
+    v.set_defaults(f=cmd_verschiebe)
 
     a = p.parse_args()
     try:

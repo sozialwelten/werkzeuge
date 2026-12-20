@@ -1,7 +1,7 @@
 .TH POST 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
 .nh
 .SH NAME
-post \- Mailablage von Thunderbird durchsuchen und Entwürfe von der Konsole öffnen
+post \- Mailablage von Thunderbird durchsuchen, Entwürfe öffnen und Mails verschieben
 .SH ÜBERSICHT
 .B post suche
 .RI [ BEGRIFF \ …]
@@ -49,6 +49,16 @@ post \- Mailablage von Thunderbird durchsuchen und Entwürfe von der Konsole öf
 .RB ( \-z \ |
 .B \-\-text
 .IR DATEI )
+.br
+.B post verschiebe
+.RI ( ID \ …
+.B \-\-nach
+.I ORDNER
+|
+.B \-\-liste
+.IR DATEI )
+.RB [ \-\-anlegen ]
+.RB [ \-\-schreiben ]
 .SH BESCHREIBUNG
 .B post
 liest die Mails, die Thunderbird lokal im mbox-Format speichert, und macht sie
@@ -59,8 +69,11 @@ und öffnen sich in Thunderbird. Gefunden werden nur Mails, die Thunderbird
 offline gespeichert hat.
 .PP
 .B post
-schreibt nie in das Profil von Thunderbird und braucht keine Zugangsdaten.
-Abgeschickt wird immer von Hand in Thunderbird.
+schreibt nie in das Profil von Thunderbird. Abgeschickt wird immer von Hand in
+Thunderbird. Nur
+.B verschiebe
+spricht per IMAP mit dem Mailserver und fragt dafür nach dem Passwort des
+Kontos. Alle anderen Befehle brauchen keine Zugangsdaten.
 .SS Profil
 Gesucht wird unter
 .BR ~/snap/thunderbird/current/.config/thunderbird ,
@@ -91,9 +104,10 @@ Jede Mail hat eine sechsstellige ID aus der Message-ID und dem Ordner.
 .BR suche
 zeigt sie,
 .BR zeige ,
-.B anhaenge
-und
+.BR anhaenge ,
 .B eml
+und
+.B verschiebe
 nehmen sie. Die ID bleibt gleich, solange die Mail im selben Ordner liegt
 und eine Message-ID hat.
 .SH BEFEHLE
@@ -188,6 +202,52 @@ sie als Trenner liest. Apostrophe in Adressen und Betreff lehnt
 ab. Beginnt der kopierte Text mit einem Codeblock aus dem Chat, bricht
 .B post
 ab. Thunderbird startet im Hintergrund, das Terminal bleibt frei.
+.TP
+.B verschiebe
+Verschiebt Mails auf dem Server in einen anderen Ordner desselben Kontos.
+.B \-\-nach
+nennt den Zielordner so, wie ihn
+.B post ordner
+zeigt, ohne das Konto davor, etwa
+.B INBOX/Hackerkultur/FSFE
+oder
+.BR Papierkorb .
+Der Ordner muss in Thunderbird schon bestehen und offline gespeichert sein.
+Mit
+.B \-\-anlegen
+legt
+.B post
+fehlende Zielordner auf dem Server an und abonniert sie, Thunderbird zeigt sie
+dann beim nächsten Abgleich. Für Mails mit verschiedenen Zielen nimmt
+.B \-\-liste
+eine Datei mit je einer Zeile aus ID und Zielordner, getrennt durch
+Leerraum. Leere Zeilen und Zeilen mit
+.B #
+am Anfang zählen nicht,
+.B \-
+liest von der Standardeingabe. So reicht ein Passwort je Konto für alle
+Verschiebungen. Ohne
+.B \-\-schreiben
+zeigt der Befehl nur, welche Mail wohin ginge, und verbindet sich nicht mit dem
+Server.
+.IP
+Mit
+.B \-\-schreiben
+liest
+.B post
+Server, Benutzername, Port und Verschlüsselung des Kontos aus der
+.BR prefs.js ,
+fragt das Passwort verdeckt ab und meldet sich an, nur über TLS oder STARTTLS.
+Auf dem Server sucht es jede Mail im Quellordner über ihre Message-ID und
+verschiebt sie nur, wenn sie genau einmal vorkommt. Kann der Server MOVE,
+verschiebt es damit, sonst kopiert es und markiert das Original als gelöscht.
+Mails ohne Message-ID, unbekannte IDs und unbekannte Zielordner überspringt es
+mit einer Meldung. IDs aus mehreren Konten in einem Aufruf sind möglich, dann
+fragt es je Konto nach dem Passwort.
+.IP
+Den neuen Ort übernimmt Thunderbird beim nächsten Abgleich. Bis dahin zeigt
+.B post
+die Mails noch im alten Ordner.
 .SH UMGEBUNG
 .TP
 .B POST_PROFIL
@@ -204,8 +264,8 @@ Index der Kopfzeilen.
 .B ~/snap/thunderbird/common/post-entwurf/
 Text und Anhänge des zuletzt geöffneten Entwurfs.
 .SH RÜCKGABEWERT
-0 bei Erfolg, 1 mit einer Meldung, etwa ohne Profil, bei unbekannter ID oder
-fehlendem Anhang, 2 bei falschem Aufruf.
+0 bei Erfolg, 1 mit einer Meldung, etwa ohne Profil, bei unbekannter ID,
+fehlendem Anhang oder abgelehnter Anmeldung, 2 bei falschem Aufruf.
 .SH BEISPIELE
 Mails der letzten Woche von einer Bank:
 .PP
@@ -223,6 +283,20 @@ Antwort als Entwurf mit Anhang, Text aus der Zwischenablage:
 .PP
 .RS
 .B post entwurf \-\-an kasse@example.org \-\-betreff "Re: Beleg" \-\-anhang ~/Downloads/beleg.pdf \-z
+.RE
+.PP
+Zwei Mails erst zur Probe, dann wirklich in einen Unterordner verschieben:
+.PP
+.RS
+.B post verschiebe 3f9a1c 7b20de \-\-nach INBOX/Rechnungen
+.br
+.B post verschiebe 3f9a1c 7b20de \-\-nach INBOX/Rechnungen \-\-schreiben
+.RE
+.PP
+Mehrere Ziele auf einmal aus einer Datei:
+.PP
+.RS
+.B post verschiebe \-\-liste ~/Downloads/aufraeumen.txt
 .RE
 .SH VORAUSSETZUNGEN
 Python ab 3.9 ohne weitere Pakete, Thunderbird mit offline gespeicherten Mails,
