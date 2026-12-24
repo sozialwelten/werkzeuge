@@ -1,0 +1,132 @@
+.TH BRIEF 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+brief \- LibreOffice\-Briefvorlage füllen und als ODT und PDF ablegen
+.SH ÜBERSICHT
+.B brief
+.I NAME
+.RB [ \-z ]
+.RB [ \-\-ordner
+.IR ORDNER ]
+.RB [ \-\-vorlage
+.IR DATEI ]
+.RB [ \-\-datum
+.IR TT.MM.JJJJ ]
+.RB [ \-\-probe ]
+.br
+.B brief \-\-felder
+.RB [ \-\-vorlage
+.IR DATEI ]
+.br
+.B brief \-h
+.SH BESCHREIBUNG
+.B brief
+setzt Anschrift, Betreff, Datum und Text in eine Briefvorlage ein, schreibt
+.IB NAME .odt
+und wandelt sie mit LibreOffice in
+.IB NAME .pdf
+um. Vor dem Schreiben zeigt es alle Angaben und fragt nach. Vorhandene Dateien
+überschreibt es nicht.
+.PP
+Danach liest es das PDF mit
+.BR pdftotext (1)
+und meldet, wenn eine Angabe, der erste oder der letzte Absatz darin fehlt.
+.SH OPTIONEN
+.TP
+.B \-z
+Text aus der Zwischenablage. Erst den Befehl starten, dann den Text kopieren und
+Enter drücken. Ohne
+.B \-z
+kommt der Text von der Standardeingabe.
+.TP
+.BI \-\-ordner \ ORDNER
+Ablageort, ohne Angabe der aktuelle Ordner. Der Ordner muss vorhanden sein.
+.TP
+.BI \-\-vorlage \ DATEI
+Vorlage als .ott oder .odt, ohne Angabe die aus
+.BR BRIEFVORLAGE .
+.TP
+.BI \-\-datum \ TT.MM.JJJJ
+Datum im Brief, ohne Angabe das heutige.
+.TP
+.B \-\-probe
+Prüft Vorlage und Text und zeigt die Übersicht, schreibt nichts.
+.TP
+.B \-\-felder
+Listet die Platzhalter der Vorlage auf.
+.SH TEXTFORMAT
+Der Text beginnt mit einem Kopf, je Zeile ein Feld. Nach einer Leerzeile folgt
+der Brief ab der Anrede.
+.PP
+.RS
+.nf
+An: Beispiel GmbH
+Zusatz: Kundenservice
+Straße: Musterweg 1
+Ort: 12345 Musterstadt
+Betreff: Vertrag 4711
+
+Sehr geehrte Damen und Herren,
+
+erster Absatz.
+.fi
+.RE
+.PP
+.B Zusatz
+darf fehlen, die Zeile entfällt dann in der Anschrift. Andere Felder der Vorlage
+stehen im Kopf unter ihrem eigenen Namen. Eine Leerzeile trennt Absätze, ein
+einfacher Zeilenumbruch bleibt ein Umbruch.
+.SH VORLAGE
+Platzhalter legt LibreOffice Writer unter Einfügen, Feldbefehl, Weitere
+Feldbefehle, Funktionen, Platzhalter an. Erwartet werden
+.BR <Empfänger> ,
+.BR "<Abteilung oder z. Hd.>" ,
+.BR "<Straße Hausnummer>" ,
+.BR "<PLZ Ort>" ,
+.B <Betreff>
+und
+.BR <Text> .
+Der Absatz mit
+.B <Text>
+gibt das Format aller Absätze des Briefes vor. Grußformel und Unterschrift
+stehen fest in der Vorlage.
+.PP
+LibreOffice druckt Platzhalterfelder nicht mit und lässt sie auch im PDF weg,
+selbst wenn ihr Inhalt geändert wurde. Deshalb ersetzt
+.B brief
+das ganze Feld durch Text.
+.PP
+Das Datum steht in der Vorlage als Datumsfeld oder als Text in der Form
+.B 6. Dezember 2026
+in einem Rahmen.
+.SH UMGEBUNG
+.TP
+.B BRIEFVORLAGE
+Pfad der Vorlage.
+.SH RÜCKGABEWERT
+0 bei Erfolg, nach
+.B \-\-probe
+und nach abgelehnter Rückfrage, 1 bei Fehlern.
+.SH BEISPIELE
+Brief aus der Zwischenablage in einen bestimmten Ordner:
+.PP
+.RS
+.B brief 261224_Beispiel_Kuendigung \-z \-\-ordner ~/Dokumente/Briefe
+.RE
+.PP
+Nur prüfen:
+.PP
+.RS
+.B brief test \-\-probe < brief.txt
+.RE
+.SH VORAUSSETZUNGEN
+Python ab 3.9 ohne weitere Pakete, LibreOffice, für
+.B \-z
+.B wl\-paste
+aus dem Paket wl-clipboard, für die Prüfung
+.B pdftotext
+aus dem Paket poppler-utils.
+.SH SIEHE AUCH
+.BR post (1),
+.BR soffice (1),
+.BR pdftotext (1)

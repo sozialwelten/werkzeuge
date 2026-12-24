@@ -10,6 +10,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `ablage_bericht` | schreibt eine Obsidian-Notiz mit der obersten Ebene von Ordnern, je Eintrag Größe und letzte Änderung, dazu den freien Platz des Laufwerks. Ab dem zweiten Lauf steht oben, was neu, verschwunden oder deutlich größer oder kleiner geworden ist. Ausführlich in `man ablage_bericht` | `python3`, `du` |
 | `kontoauswertung` | wertet CSV-Exporte eines Girokontos (Santander/Openbank) aus: erkennt wiederkehrende Zahlungen und zeigt jede im Monat ihrer tatsächlichen Fälligkeit, auch jährliche, prüft jeden Export und die zusammengeführten Umsätze über die Saldenkette auf fehlende und doppelte Buchungen, rechnet den Kontostand für die kommenden Monate voraus und liefert Tilgungspläne, Kontoverlauf, Ausgaben je Kategorie und nicht zugeordnete Zahlungen. Persönliche Zuordnungen stehen in einer eigenen Regeldatei, ein Muster liegt als `regeln.beispiel.toml` bei. Ausführlich in `man kontoauswertung` | `python3` ab 3.11 |
 | `post` | durchsucht die lokale Mailablage von Thunderbird nach Absender, Empfänger, Betreff, Inhalt und Zeitraum, zeigt Mails als Text oder legt sie in die Zwischenablage, speichert Anhänge und .eml-Dateien, öffnet fertige Entwürfe mit Text aus der Zwischenablage und Anhängen und verschiebt Mails per IMAP in andere Ordner. Schreibt nie ins Profil, abgeschickt wird von Hand in Thunderbird. Nur `verschiebe` fragt nach dem Passwort des Kontos. Ausführlich in `man post` | `python3` ab 3.9, Thunderbird mit offline gespeicherten Mails, für die Zwischenablage `wl-copy` und `wl-paste` (Paket `wl-clipboard`) |
+| `brief` | füllt eine LibreOffice-Briefvorlage mit Anschrift, Betreff, Datum und Text aus der Zwischenablage oder einer Pipe und legt den Brief als ODT und PDF ab. Zeigt vorher alle Angaben und fragt nach, prüft danach das PDF und überschreibt nichts. Ausführlich in `man brief` | `python3` ab 3.9, LibreOffice, für `-z` `wl-paste` (Paket `wl-clipboard`), für die Prüfung `pdftotext` (Paket `poppler-utils`) |
 | `cr2` | wandelt alle CR2-Rohdateien im aktuellen Ordner in JPEG um, vorhandene JPEGs bleiben unangetastet. Ausführlich in `man cr2` | `darktable-cli` (Paket `darktable`) |
 | `pdf_reduktion` | verkleinert eine PDF durch verlustbehaftete Neukomprimierung: `pdf_reduktion eingabe.pdf [ausgabe.pdf] [dpi]`, Standard 90 dpi. Ohne Ausgabedatei geht das Ergebnis auf die Standardausgabe. Wird die Datei nicht kleiner, steht in der Ausgabe eine Kopie des Originals. Ausführlich in `man pdf_reduktion` | `gs` (Paket `ghostscript`) |
 | `jahresuebersicht` | druckt aus einer Konferenzliste im Obsidian-Vault eine Jahresübersicht im Querformat A4: Monate als Zeilen, Tage als Spalten, Events als getönte Kästchen je Kategorie mit Farbe und Symbol, erwartete Termine gestrichelt, vom Vorjahr geschätzte gepunktet, Einreichungsfristen als Stift im Tag. Ausführlich in `man jahresuebersicht` | `python3`, `reportlab` (Paket `python3-reportlab`) |
@@ -75,6 +76,26 @@ Beim ersten Aufruf liest `post` alle Kopfzeilen und legt einen Index unter `~/.c
 `suche` zeigt die neuesten Treffer zuerst, jede Mail mit einer sechsstelligen ID, die `zeige`, `anhaenge` und `eml` nehmen. Ohne Filter durchsucht `suche` Von, An, Cc und Betreff, `--text` zusätzlich den Inhalt, das ist langsamer.
 
 `entwurf -z` läuft wie bei `notiz`: erst den Befehl starten, dann den Mailtext kopieren und Enter drücken. `post` prüft, ob die Anhänge existieren, zeigt Empfänger, Betreff, Anhänge und den Anfang des Textes und öffnet den Entwurf in Thunderbird. Text und Kopien der Anhänge legt es dafür in `~/snap/thunderbird/common/post-entwurf` ab, weil ein Snap-Thunderbird weder `/tmp` noch versteckte Ordner lesen kann. Kommas in Dateinamen werden dabei ersetzt, weil Thunderbird sie als Trenner liest, Apostrophe in Betreff und Adressen lehnt `post` ab. Thunderbird startet im Hintergrund ohne Ausgabe, das Terminal bleibt frei.
+
+## brief
+
+    brief NAME -z [--ordner ORDNER] [--vorlage DATEI] [--datum TT.MM.JJJJ] [--probe]
+    brief NAME < brief.txt
+    brief --felder
+
+Der Text beginnt mit einem Kopf, je Zeile ein Feld, nach einer Leerzeile folgt der Brief ab der Anrede:
+
+    An: Beispiel GmbH
+    Zusatz: Kundenservice
+    Straße: Musterweg 1
+    Ort: 12345 Musterstadt
+    Betreff: Vertrag 4711
+
+    Sehr geehrte Damen und Herren,
+
+    erster Absatz.
+
+`Zusatz` darf fehlen. Die Vorlage braucht Platzhalterfelder mit den Namen `<Empfänger>`, `<Abteilung oder z. Hd.>`, `<Straße Hausnummer>`, `<PLZ Ort>`, `<Betreff>` und `<Text>`, `--felder` listet die vorhandenen auf. Grußformel und Unterschrift stehen fest in der Vorlage. LibreOffice druckt Platzhalterfelder nicht mit und lässt sie auch im PDF weg, selbst wenn ihr Inhalt geändert wurde. `brief` ersetzt deshalb das ganze Feld durch Text und sucht die Angaben danach mit `pdftotext` im fertigen PDF.
 
 ## jahresuebersicht
 
@@ -301,6 +322,7 @@ Persönliche Ordner stehen nicht im Repo, weder im Code noch in den Einheiten od
 
 | Variable | Werkzeug | Inhalt |
 |---|---|---|
+| `BRIEFVORLAGE` | `brief` | Pfad der Briefvorlage, alternativ `--vorlage` |
 | `KONTOABRUF_ORDNER` | `kontoabruf` | Ordner der Kontoexporte mit `kontoabruf.json` |
 | `MAILMAN_LISTEN` | `mailman-suche` | Listenverzeichnis |
 | `REPOS_ABGLEICH_LISTE` | `repos-abgleich` | Liste der Repos, alternativ `--liste` |
@@ -323,4 +345,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
 - `jahresuebersicht`: GPL-3.0-or-later, die eingebetteten Symbole aus Tabler Icons von Paweł Kuna unter MIT-Lizenz (Hinweis in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `mailman-suche`, `mailman-archiv-holen`, `man/`, `daten-sichern`, `tonspur`, `noscribe`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `brief`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `mailman-suche`, `mailman-archiv-holen`, `man/`, `daten-sichern`, `tonspur`, `noscribe`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`

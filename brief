@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Füllt eine LibreOffice-Briefvorlage und legt den Brief als .odt und .pdf ab.
+
+  brief NAME -z                     Text aus der Zwischenablage
+  brief NAME < brief.txt            Text von der Standardeingabe
+  brief --felder                    Platzhalter der Vorlage auflisten
+
+  --ordner ORDNER     Ablage, ohne Angabe der aktuelle Ordner
+  --vorlage DATEI     Vorlage (.ott oder .odt), ohne Angabe aus BRIEFVORLAGE
+  --datum TT.MM.JJJJ  Datum im Brief, ohne Angabe heute
+  --probe             prüft und zeigt die Übersicht, schreibt nichts
+
+Der Text beginnt mit einem Kopf, je Zeile ein Feld, dann folgt nach einer
+Leerzeile der Brief ab der Anrede:
+
+  An: Beispiel GmbH
+  Zusatz: Kundenservice
+  Straße: Musterweg 1
+  Ort: 12345 Musterstadt
+  Betreff: Vertrag 4711
+
+  Sehr geehrte Damen und Herren,
+
+  erster Absatz.
+
+Zusatz darf fehlen. Eine Leerzeile trennt Absätze, ein einfacher Zeilenumbruch
+bleibt ein Umbruch. Grußformel und Unterschrift stehen in der Vorlage.
+Vorhandene Dateien werden nicht überschrieben.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from datetime import date, datetime
+from pathlib import Path
+from xml.dom import minidom
+
+KURZ = {"an": "Empfänger", "zusatz": "Abteilung oder z. Hd.",
+        "straße": "Straße Hausnummer", "ort": "PLZ Ort", "betreff": "Betreff"}
+DARF_FEHLEN = {"Abteilung oder z. Hd."}
+MONATE = ("Januar Februar März April Mai Juni Juli August September Oktober "
+          "November Dezember").split()
+DATUM = re.compile(r"\b\d{1,2}\. (?:" + "|".join(MONATE) + r") \d{4}\b")
+
+
+def fehler(text):
+    sys.exit(f"brief: {text}")
+
+
+def text_von(knoten):
+    if knoten.nodeType == knoten.TEXT_NODE:
+        return knoten.data
+    return "".join(text_von(k) for k in knoten.childNodes)
+
+
+def felder(dok):
+    """Platzhalterfelder als Paare aus Name und Knoten, Name ohne spitze Klammern."""
+    return [(text_von(k).strip().strip("<>").strip(), k)
+            for k in dok.getElementsByTagName("text:placeholder")]
+
+
+def zerlegen(roh):
+    kopf, trenner, text = roh.replace("\r\n", "\n").strip("\n").partition("\n\n")
+    werte = {}
+    for zeile in kopf.split("\n"):
+        name, punkt, wert = zeile.partition(":")
+        if not punkt:
+            fehler(f"Kopfzeile ohne Doppelpunkt: {zeile!r}")
+        name = name.strip()
+        name = KURZ.get(name.lower(), name)
+        if name in werte:
+            fehler(f"Feld doppelt: {name}")
+        werte[name] = wert.strip()
+    absaetze = [a.strip("\n") for a in re.split(r"\n\s*\n", text) if a.strip()]
+    if not trenner or not absaetze:
+        fehler("kein Brieftext: nach dem Kopf eine Leerzeile, dann der Text")
+    return werte, absaetze
+
+
+def zeilen_einsetzen(dok, absatz, text):
+    for nr, zeile in enumerate(text.split("\n")):
+        if nr:
+            absatz.appendChild(dok.createElement("text:line-break"))
+        absatz.appendChild(dok.createTextNode(zeile.strip()))
+
+
+def leeres_feld_entfernen(knoten):
+    """Nimmt das Feld samt einem angrenzenden Zeilenumbruch heraus."""
+    for nachbar in (knoten.previousSibling, knoten.nextSibling):
+        if nachbar is not None and nachbar.nodeName == "text:line-break":
+            nachbar.parentNode.removeChild(nachbar)
+            break
+    knoten.parentNode.removeChild(knoten)
+
+
+def absatz_um(knoten):
+    while knoten.nodeName not in ("text:p", "text:h"):
+        knoten = knoten.parentNode
+    return knoten
+
+
+def fuellen(dok, werte, absaetze, tag):
+    # Platzhalterfelder druckt LibreOffice nicht mit, auch nicht ins PDF. Deshalb
+    # wird das Feld selbst durch Text ersetzt und nicht nur sein Inhalt.
+    for name, knoten in felder(dok):
+        if name == "Text":
+            muster = absatz_um(knoten)
+            for text in absaetze:
+                neu = muster.cloneNode(False)
+                zeilen_einsetzen(dok, neu, text)
+                muster.parentNode.insertBefore(neu, muster)
+            muster.parentNode.removeChild(muster)
+        elif werte.get(name):
+            knoten.parentNode.replaceChild(dok.createTextNode(werte[name]), knoten)
+        else:
+            leeres_feld_entfernen(knoten)
+
+    lang = f"{tag.day}. {MONATE[tag.month - 1]} {tag.year}"
+    gesetzt = 0
+    for feld in dok.getElementsByTagName("text:date"):
+        for kind in list(feld.childNodes):
+            feld.removeChild(kind)
+        feld.appendChild(dok.createTextNode(lang))
+        feld.setAttribute("text:date-value", tag.isoformat())
+        feld.setAttribute("text:fixed", "true")
+        gesetzt += 1
+    if not gesetzt:
+        # Datum als gewöhnlicher Text: nur in Rahmen, nie im Brieftext.
+        for rahmen in dok.getElementsByTagName("draw:text-box"):
+            for absatz in rahmen.getElementsByTagName("text:p"):
+                for k in absatz.childNodes:
+                    if k.nodeType == k.TEXT_NODE and DATUM.search(k.data):
+                        k.data = DATUM.sub(lang, k.data)
+                        gesetzt += 1
+    return gesetzt
+
+
+def odt_schreiben(vorlage, dok, ziel):
+    """Kopiert die Vorlage als Dokument, mimetype zuerst und ungepackt."""
+    with zipfile.ZipFile(vorlage) as alt, zipfile.ZipFile(ziel, "x", zipfile.ZIP_DEFLATED) as neu:
+        neu.writestr("mimetype", "application/vnd.oasis.opendocument.text", zipfile.ZIP_STORED)
+        for eintrag in alt.infolist():
+            if eintrag.filename == "mimetype":
+                continue
+            daten = alt.read(eintrag.filename)
+            if eintrag.filename == "content.xml":
+                daten = dok.toxml(encoding="UTF-8")
+            elif eintrag.filename == "META-INF/manifest.xml":
+                daten = daten.replace(b"opendocument.text-template", b"opendocument.text")
+            neu.writestr(eintrag.filename, daten)
+
+
+def pdf_schreiben(odt, ordner):
+    """Eigenes Profil, damit ein geöffnetes LibreOffice nicht stört."""
+    programm = shutil.which("soffice") or shutil.which("libreoffice")
+    if not programm:
+        fehler(f"soffice fehlt, nur {odt.name} geschrieben")
+    with tempfile.TemporaryDirectory() as profil:
+        lauf = subprocess.run([programm, f"-env:UserInstallation={Path(profil).as_uri()}", "--headless",
+                               "--convert-to", "pdf", "--outdir", str(ordner), str(odt)],
+                              capture_output=True, text=True)
+    pdf = odt.with_suffix(".pdf")
+    if not pdf.exists():
+        fehler(f"PDF nicht erzeugt: {(lauf.stderr or lauf.stdout).strip()}")
+    return pdf
+
+
+def pdf_pruefen(pdf, werte, absaetze):
+    """Nennt, was im PDF nicht zu lesen ist, oder None ohne pdftotext."""
+    if not shutil.which("pdftotext"):
+        return None
+    roh = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True).stdout
+
+    def dicht(text):  # Trennstriche und Umbrüche am Zeilenende stören den Vergleich
+        return re.sub(r"[\s\u00ad\u2010-]+", "", text)
+
+    inhalt = dicht(roh)
+    fehlt = [f"{name}: {wert}" for name, wert in werte.items() if wert and dicht(wert) not in inhalt]
+    fehlt += [f"Absatz: {a[:60]}" for a in (absaetze[0], absaetze[-1]) if dicht(a)[:40] not in inhalt]
+    return fehlt
+
+
+def rueckfrage(text):
+    try:
+        with open("/dev/tty") as tty:
+            print(text, end="", flush=True)
+            return tty.readline().strip()
+    except OSError:
+        fehler("keine Rückfrage möglich, ohne Terminal wird nichts geschrieben")
+
+
+def main():
+    p = argparse.ArgumentParser(prog="brief", description=__doc__, add_help=False,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("name", nargs="?")
+    p.add_argument("-z", action="store_true")
+    p.add_argument("--ordner", default=".")
+    p.add_argument("--vorlage", default=os.environ.get("BRIEFVORLAGE"))
+    p.add_argument("--datum")
+    p.add_argument("--probe", action="store_true")
+    p.add_argument("--felder", action="store_true")
+    p.add_argument("-h", "--help", action="store_true")
+    a = p.parse_args()
+    if a.help or not (a.name or a.felder):
+        print(__doc__.strip())
+        return
+    if not a.vorlage:
+        fehler("keine Vorlage: --vorlage DATEI angeben oder BRIEFVORLAGE setzen")
+    vorlage = Path(a.vorlage).expanduser()
+    if not vorlage.is_file():
+        fehler(f"Vorlage nicht gefunden: {vorlage}")
+    with zipfile.ZipFile(vorlage) as z:
+        dok = minidom.parseString(z.read("content.xml"))
+    namen = [n for n, _ in felder(dok)]
+    if a.felder:
+        print("\n".join(namen) or "keine Platzhalter gefunden")
+        return
+    if "Text" not in namen:
+        fehler("die Vorlage hat kein Platzhalterfeld <Text>")
+
+    name = re.sub(r"\.(odt|pdf)$", "", a.name)
+    if "/" in name:
+        fehler("NAME ohne Ordner angeben, den Ordner mit --ordner")
+    ordner = Path(a.ordner).expanduser()
+    if not ordner.is_dir():
+        fehler(f"Ordner nicht gefunden: {ordner}")
+    odt = ordner / f"{name}.odt"
+    for ziel in (odt, odt.with_name(f"{name}.pdf")):
+        if ziel.exists():
+            fehler(f"gibt es schon, nichts geändert: {ziel}")
+    try:
+        tag = datetime.strptime(a.datum, "%d.%m.%Y").date() if a.datum else date.today()
+    except ValueError:
+        fehler("Datum bitte als TT.MM.JJJJ")
+
+    if a.z:
+        rueckfrage("Brieftext jetzt in die Zwischenablage kopieren, dann Enter (Abbruch mit Strg+C) ")
+        roh = subprocess.run(["wl-paste", "--no-newline"], capture_output=True, text=True).stdout
+    elif not sys.stdin.isatty():
+        roh = sys.stdin.read()
+    else:
+        fehler("kein Text: mit -z aus der Zwischenablage oder über die Standardeingabe")
+    if not roh.strip():
+        fehler("der Text ist leer")
+    werte, absaetze = zerlegen(roh)
+
+    unbekannt = [n for n in werte if n not in namen or n == "Text"]
+    if unbekannt:
+        fehler(f"Felder, die es in der Vorlage nicht gibt: {', '.join(unbekannt)}")
+    offen = [n for n in namen if n != "Text" and n not in DARF_FEHLEN and not werte.get(n)]
+    if offen:
+        fehler(f"Angaben fehlen: {', '.join(offen)}")
+
+    datum_gesetzt = fuellen(dok, werte, absaetze, tag)
+    print(f"Ziel:     {odt} und .pdf")
+    print(f"Datum:    {tag:%d.%m.%Y}" + ("" if datum_gesetzt else "  (Achtung: kein Datum in der Vorlage gefunden)"))
+    for n in namen:
+        if werte.get(n):
+            print(f"{n}: {werte[n]}")
+    print("-" * 60)
+    print("\n\n".join(absaetze))
+    print("-" * 60)
+    if a.probe:
+        print("Probe, nichts geschrieben.")
+        return
+    if rueckfrage("Schreiben? [j/N] ").lower() != "j":
+        print("Nichts geschrieben.")
+        return
+
+    odt_schreiben(vorlage, dok, odt)
+    pdf = pdf_schreiben(odt, ordner)
+    print(f"geschrieben: {odt}")
+    print(f"geschrieben: {pdf}")
+    fehlt = pdf_pruefen(pdf, werte, absaetze)
+    if fehlt is None:
+        print("PDF nicht geprüft, pdftotext fehlt (Paket poppler-utils).")
+    elif fehlt:
+        fehler("im PDF nicht gefunden:\n  " + "\n  ".join(fehlt))
+    else:
+        print("PDF geprüft: Felder, erster und letzter Absatz sind lesbar.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit("\nAbgebrochen, nichts geschrieben.")
