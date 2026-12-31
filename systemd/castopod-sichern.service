@@ -1,0 +1,14 @@
+[Unit]
+Description=Castopod vom Webspace holen, vor der Sicherung von /mnt/daten
+ConditionPathExists=%h/.config/castopod/zugang.env
+Before=daten-sichern.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/Arbeitsmappe_Lokal/Code/werkzeuge/castopod-sichern
+TimeoutStartSec=30min
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=daten-sichern.service

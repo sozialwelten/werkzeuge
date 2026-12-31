@@ -23,6 +23,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `mailman-archiv-holen` | lädt das Archiv einer Mailman-2-Liste herunter, öffentlich, privat mit Anmeldung bei Mailman oder hinter einer Anmeldung des Webservers, und legt die Monats- oder Quartalsdateien entpackt als `.txt` ab, lesbar mit `mbox-suche`. Das Passwort wird verdeckt abgefragt und nirgends gespeichert. Ausführlich in `man mailman-archiv-holen` | `curl`, `gzip` |
 | `mailman-suche` | durchsucht abonnierte Mailinglisten einzeln oder gemeinsam über `mbox-suche`. Kennt Listen, Archivordner und Freigabe aus `mailman-listen.toml`, kennzeichnet Treffer mit dem Listennamen und bringt mit `holen` die Archive auf den aktuellen Stand. Ausführlich in `man mailman-suche` | `python3` ab 3.11, für `-i` `fzf` und `less` |
 | `daten-sichern` | sichert einen Datenordner verschlüsselt mit [restic](https://restic.net) auf eine zweite Platte, als täglicher Schnappschuss mit Ablaufregel, und legt die Textdateien daraus zusätzlich als ein gepacktes Archiv in einen Nextcloud-Ordner. Prüft vorher, ob die zweite Platte wirklich eingehängt ist. Ausführlich in `man daten-sichern` | `restic`, `zstd` |
+| `castopod-sichern` | sichert eine [Castopod](https://castopod.org)-Installation von einem Webspace ohne eigenen Server: Datenbank über ein kleines PHP-Skript, Medien und Einstellungen über FTPS. Prüft die Datenbank auf Vollständigkeit, bevor sie die vorige ersetzt. Ausführlich in `man castopod-sichern` | `lftp`, `curl`, auf dem Server PHP 8 und `mariadb-dump` |
 | `tonspur` | zieht die Tonspur aus Videodateien und legt sie als `.m4a` im Ordner `audio` neben dem Videoordner ab, ohne neu zu kodieren, also schnell und ohne Verlust. Überschreibt nichts. Ausführlich in `man tonspur` | `ffmpeg` |
 | `noscribe` | startet [noScribe](https://github.com/kaixxx/noScribe) von Kai Dröge, ein Programm zur lokalen Transkription, aus seiner Installation mit eigener venv, im aktuellen Ordner oder in dem, den `NOSCRIBE_ORDNER` nennt. noScribe selbst steht unter GPL-3.0 und gehört nicht zu diesem Repo. Ausführlich in `man noscribe` | eine noScribe-Installation, Standard `~/opt/noScribe` mit venv |
 
@@ -262,6 +263,20 @@ Das Textarchiv enthält alle Dateien mit den Endungen md, txt, json, jsonl, tsv,
 
 Ausgeschlossen sind `lost+found`, `lesesaal/seite` (lässt sich neu bauen) und Sperrdateien. Ordner und Ziele lassen sich über Umgebungsvariablen ändern, siehe Kopf des Skripts. `TEXTZIEL` für das Textarchiv hat keine Vorgabe und muss gesetzt sein (siehe Persönliche Pfade). Protokoll in `~/.local/state/daten-sichern/protokoll.log`.
 
+## castopod-sichern
+
+    castopod-sichern            Datenbank, Einstellungen und Medien holen
+    castopod-sichern --stand    Zielordner und letzte Protokollzeilen
+
+Bei vielen Webspace-Anbietern ist die Datenbank nur vom Server selbst erreichbar. Ein Shell-Zugang käme zwar heran, sieht aber meist den ganzen Webspace und bräuchte für einen unbeaufsichtigten Lauf einen Schlüssel ohne Passphrase. `castopod-sichern` kommt mit einem FTP-Konto aus, das nur den Ordner von Castopod sieht. Die Datenbank schreibt `castopod/sicherung.php` auf dem Server in eine Datei außerhalb des öffentlichen Ordners.
+
+Einrichten:
+
+1. `castopod/sicherung.php` nach `public/cron/` auf den Server legen und den Ordner mit einem Verzeichnisschutz versehen. Können die Cronjobs des Anbieters nur Webadressen aufrufen, kommt `castopod/tasks.php` dazu, es startet `spark tasks:run`.
+2. In `~/.config/castopod` (Rechte 700) die Dateien `zugang.env`, `ftp-passwort` und `cron-passwort` anlegen (Rechte 600). Die Angaben in `zugang.env` beschreibt die Manpage.
+
+Alte Stände hebt das Programm nicht auf. Liegt der Zielordner auf dem Datenlaufwerk, übernimmt das `daten-sichern`. Protokoll in `~/.local/state/castopod-sichern/protokoll.log`.
+
 ## aliase
 
 Kleine Shell-Aliase, die auf allen Rechnern gelten sollen. Einbinden mit einer Zeile in `~/.bash_aliases`:
@@ -297,7 +312,7 @@ Gebraucht werden `tmux` und `wl-copy` (Paket `wl-clipboard`).
 
 Im Ordner `systemd` liegen Einheiten, die als Benutzer laufen, ohne `sudo`. `einrichten` kopiert sie nach `~/.config/systemd/user` und schaltet die Timer ein.
 
-Die drei Dienste brauchen persönliche Pfade. Sie laden dafür die persönliche Alias-Datei (siehe Persönliche Pfade). Wo diese liegt, steht nicht in der Einheit, sondern je Rechner in einer Ergänzungsdatei `~/.config/systemd/user/NAME.service.d/umgebung.conf`:
+`vault-fristen`, `konto-aktualisieren` und `daten-sichern` brauchen persönliche Pfade. Sie laden dafür die persönliche Alias-Datei (siehe Persönliche Pfade). Wo diese liegt, steht nicht in der Einheit, sondern je Rechner in einer Ergänzungsdatei `~/.config/systemd/user/NAME.service.d/umgebung.conf`:
 
     [Service]
     Environment=GEMEINSAME_ALIASE=/home/NAME/Pfad/zur/alias-datei
@@ -315,6 +330,10 @@ Die drei Dienste brauchen persönliche Pfade. Sie laden dafür die persönliche 
     systemctl --user start konto-aktualisieren   # sofort einmal laufen lassen
 
 `daten-sichern.timer` startet `daten-sichern.service` täglich um 21:15 Uhr, nach dem Ende der Tagesarbeit. Mit `Persistent=true` holt systemd einen verpassten Lauf nach dem nächsten Hochfahren nach. Die Einheit hat `ConditionPathIsMountPoint=/mnt/daten`: Auf einem Rechner ohne dieses Laufwerk überspringt systemd sie, deshalb kann `einrichten` sie überall installieren. Der Dienst läuft mit niedriger Priorität für Rechenzeit und Plattenzugriffe.
+
+`castopod-sichern.service` hat keinen eigenen Timer. Einmal eingeschaltet, läuft er jedes Mal vor `daten-sichern.service`, damit der frische Stand mitgesichert wird. Scheitert er, läuft `daten-sichern` trotzdem. Ohne `~/.config/castopod/zugang.env` überspringt systemd ihn.
+
+    systemctl --user enable castopod-sichern.service
 
 ## Persönliche Pfade
 
@@ -345,4 +364,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
 - `jahresuebersicht`: GPL-3.0-or-later, die eingebetteten Symbole aus Tabler Icons von Paweł Kuna unter MIT-Lizenz (Hinweis in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `brief`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `mailman-suche`, `mailman-archiv-holen`, `man/`, `daten-sichern`, `tonspur`, `noscribe`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `brief`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `mailman-suche`, `mailman-archiv-holen`, `man/`, `daten-sichern`, `castopod-sichern`, `castopod/`, `tonspur`, `noscribe`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`

@@ -1,0 +1,124 @@
+.TH CASTOPOD-SICHERN 1 "Dezember 2026" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+castopod-sichern \- Castopod von einem Webspace ohne eigenen Server sichern
+.SH ÜBERSICHT
+.B castopod-sichern
+.br
+.B castopod-sichern \-\-stand
+.SH BESCHREIBUNG
+.B castopod-sichern
+holt Datenbank, Medien und Einstellungen einer Castopod-Installation auf den
+eigenen Rechner. Gedacht ist es für einen Webspace, dessen Datenbank nur vom
+Server selbst erreichbar ist. Ein Shell-Zugang ist nicht nötig, das FTP-Konto
+braucht nur Zugriff auf den Ordner von Castopod.
+.IP 1. 4
+.B Datenbank.
+Das Programm ruft
+.B sicherung.php
+auf dem Server auf. Das Skript liest die Zugangsdaten aus der
+.B .env
+von Castopod und schreibt die Datenbank mit
+.BR mariadb\-dump (1)
+gepackt nach
+.BR writable/sicherung/ ,
+also außerhalb des öffentlichen Ordners. Die Datei wird über FTPS geholt, auf
+Vollständigkeit geprüft und ersetzt erst dann die vorige.
+.IP 2. 4
+.B Einstellungen.
+Die
+.BR .env ,
+die
+.B .htaccess
+und die Skripte aus
+.BR public/cron/ .
+.IP 3. 4
+.B Medien.
+.B public/media/
+wird gespiegelt, geholt wird nur, was neu oder geändert ist. Was auf dem Server
+gelöscht wurde, verschwindet auch in der Kopie.
+.PP
+Ältere Stände hebt das Programm nicht auf. Das übernimmt die Sicherung des
+Zielordners, etwa mit
+.BR daten\-sichern (1).
+Bei einem Fehler bleibt der letzte gute Stand der Datenbank liegen.
+.SS Serverskripte
+Im Ordner
+.B castopod/
+des Repos liegen zwei PHP-Dateien für
+.B public/cron/
+auf dem Server.
+.B sicherung.php
+schreibt die Datenbank.
+.B tasks.php
+startet die regelmäßigen Aufgaben von Castopod
+.RB ( "spark tasks:run" )
+für Anbieter, deren Cronjobs nur Webadressen aufrufen können. Der Ordner gehört
+hinter einen Verzeichnisschutz mit Passwort.
+.SS Regelmäßiger Lauf
+.B castopod\-sichern.service
+läuft vor
+.BR daten\-sichern.service ,
+sobald er einmal eingeschaltet ist:
+.PP
+.nf
+systemctl \-\-user enable castopod\-sichern.service
+.fi
+.PP
+Scheitert er, läuft
+.B daten\-sichern
+trotzdem.
+.SH OPTIONEN
+.TP
+.B \-\-stand
+zeigt den Zielordner und die letzten Zeilen des Protokolls.
+.TP
+.BR \-h ", " \-\-help
+Kurzbeschreibung zeigen.
+.SH UMGEBUNG
+.TP
+.B CASTOPOD_KONFIG
+Ordner mit den Einstellungen, Standard
+.BR ~/.config/castopod .
+.SH DATEIEN
+Der Ordner mit den Einstellungen braucht die Rechte 700, die Dateien darin 600.
+.TP
+.B ~/.config/castopod/zugang.env
+Zeilen der Form NAME=WERT:
+.B FTP_HOST
+und
+.B FTP_BENUTZER
+für das FTP-Konto,
+.B SICHERUNG_URL
+für die Adresse von sicherung.php,
+.B SICHERUNG_BENUTZER
+für den Benutzer des Verzeichnisschutzes,
+.B SICHERUNG_ZIEL
+für den Zielordner. Dessen übergeordneter Ordner muss schon da sein, sonst
+bricht das Programm ab, weil dann vermutlich die Platte nicht eingehängt ist.
+.TP
+.B ~/.config/castopod/ftp\-passwort
+Passwort des FTP-Kontos.
+.TP
+.B ~/.config/castopod/cron\-passwort
+Passwort des Verzeichnisschutzes.
+.TP
+.B ~/.local/state/castopod\-sichern/protokoll.log
+eine Zeile je Lauf mit Zeit, Ergebnis und Fehlern.
+.SH RÜCKGABEWERT
+0, wenn alles gesichert ist, sonst 1.
+.SH VORAUSSETZUNGEN
+.B lftp
+und
+.BR curl ,
+auf dem Server PHP 8 und mariadb\-dump.
+.SH BEISPIELE
+.nf
+castopod\-sichern
+castopod\-sichern \-\-stand
+journalctl \-\-user \-u castopod\-sichern
+.fi
+.SH SIEHE AUCH
+.BR daten\-sichern (1),
+.BR lftp (1),
+.BR systemd.service (5)
