@@ -1,0 +1,141 @@
+.TH WORDPRESS-SICHERN 1 "Januar 2027" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+wordpress-sichern \- WordPress von einem Webspace ohne eigenen Server sichern
+.SH ÜBERSICHT
+.B wordpress-sichern
+.br
+.B wordpress-sichern \-\-stand
+.SH BESCHREIBUNG
+.B wordpress-sichern
+holt Datenbank und Dateien einer WordPress-Installation auf den eigenen Rechner.
+Gedacht ist es für einen Webspace, dessen Datenbank nur vom Server selbst
+erreichbar ist. Ein Shell-Zugang ist nicht nötig. Das FTP-Konto braucht nur
+Zugriff auf den Ordner von WordPress, und dort reicht das Recht zum Lesen und
+Auflisten.
+.IP 1. 4
+.B Datenbank.
+Das Programm ruft
+.B sicherung.php
+auf dem Server auf. Das Skript nimmt die Zugangsdaten aus der
+.B wp\-config.php
+und schreibt die Datenbank mit
+.BR mariadb\-dump (1)
+gepackt nach
+.BR sicherung/daten/ ,
+einen für den Abruf im Netz gesperrten Ordner. Die Datei wird über FTPS geholt,
+auf Vollständigkeit geprüft und ersetzt erst dann die vorige.
+.IP 2. 4
+.B Dateien.
+Der Ordner von WordPress wird gespiegelt, geholt wird nur, was neu oder geändert
+ist. Ausgelassen werden
+.BR wp\-admin ,
+.B wp\-includes
+und die Zwischenstände von Updates. WordPress selbst lässt sich in derselben
+Version neu herunterladen. Was auf dem Server gelöscht wurde, verschwindet auch
+in der Kopie.
+.PP
+Ältere Stände hebt das Programm nicht auf. Das übernimmt die Sicherung des
+Zielordners, etwa mit
+.BR daten\-sichern (1).
+Bei einem Fehler bleibt der letzte gute Stand der Datenbank liegen.
+.SS Serverskript
+Im Ordner
+.B wordpress/
+des Repos liegen
+.B sicherung.php
+und
+.BR htaccess.beispiel .
+Beide kommen in einen neuen Ordner
+.B sicherung/
+der WordPress-Installation, das Beispiel als
+.B .htaccess
+mit angepasstem Pfad. Dazu gehört eine
+.B .htpasswd
+mit Benutzer und Passwort.
+.SS Zurückspielen
+.IP 1. 4
+WordPress herunterladen und entpacken, am besten in der zuletzt benutzten
+Version.
+.IP 2. 4
+Den Inhalt von
+.B dateien/
+darüberkopieren.
+.IP 3. 4
+Eine leere Datenbank anlegen, ihre Zugangsdaten in
+.B wp\-config.php
+eintragen und
+.B datenbank.sql.gz
+mit
+.BR zcat (1)
+und
+.BR mariadb (1)
+einspielen.
+.SS Regelmäßiger Lauf
+.B wordpress\-sichern.service
+läuft vor
+.BR daten\-sichern.service ,
+sobald er einmal eingeschaltet ist:
+.PP
+.nf
+systemctl \-\-user enable wordpress\-sichern.service
+.fi
+.PP
+Scheitert er, läuft
+.B daten\-sichern
+trotzdem.
+.SH OPTIONEN
+.TP
+.B \-\-stand
+zeigt den Zielordner und die letzten Zeilen des Protokolls.
+.TP
+.BR \-h ", " \-\-help
+Kurzbeschreibung zeigen.
+.SH UMGEBUNG
+.TP
+.B WORDPRESS_KONFIG
+Ordner mit den Einstellungen, Standard
+.BR ~/.config/wordpress .
+.SH DATEIEN
+Der Ordner mit den Einstellungen braucht die Rechte 700, die Dateien darin 600.
+.TP
+.B ~/.config/wordpress/zugang.env
+Zeilen der Form NAME=WERT:
+.B FTP_HOST
+und
+.B FTP_BENUTZER
+für das FTP-Konto,
+.B SICHERUNG_URL
+für die Adresse von sicherung.php,
+.B SICHERUNG_BENUTZER
+für den Benutzer des Verzeichnisschutzes,
+.B SICHERUNG_ZIEL
+für den Zielordner. Dessen übergeordneter Ordner muss schon da sein, sonst
+bricht das Programm ab, weil dann vermutlich die Platte nicht eingehängt ist.
+.TP
+.B ~/.config/wordpress/ftp\-passwort
+Passwort des FTP-Kontos.
+.TP
+.B ~/.config/wordpress/sicherung\-passwort
+Passwort des Verzeichnisschutzes.
+.TP
+.B ~/.local/state/wordpress\-sichern/protokoll.log
+eine Zeile je Lauf mit Zeit, Ergebnis und Fehlern.
+.SH RÜCKGABEWERT
+0, wenn alles gesichert ist, sonst 1.
+.SH VORAUSSETZUNGEN
+.B lftp
+und
+.BR curl ,
+auf dem Server PHP 8 und mariadb\-dump.
+.SH BEISPIELE
+.nf
+wordpress\-sichern
+wordpress\-sichern \-\-stand
+journalctl \-\-user \-u wordpress\-sichern
+.fi
+.SH SIEHE AUCH
+.BR castopod\-sichern (1),
+.BR daten\-sichern (1),
+.BR lftp (1),
+.BR systemd.service (5)

@@ -1,0 +1,85 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# wordpress-sichern: WordPress von einem Webspace ohne Shell-Zugang sichern: Datenbank und Dateien.
+# Das Serverskript sicherung.php schreibt die Datenbank in eine Datei, der Rest läuft über FTPS
+# mit einem Konto, das nur den Ordner von WordPress sieht und nur lesen darf.
+#
+# Aufruf:
+#   wordpress-sichern           sichern
+#   wordpress-sichern --stand   letzte Sicherung und letzte Protokollzeilen zeigen
+#
+# Einstellungen in ~/.config/wordpress (Ordner 700, Dateien 600, anderer Ort über WORDPRESS_KONFIG):
+#   zugang.env           FTP_HOST, FTP_BENUTZER, SICHERUNG_URL, SICHERUNG_BENUTZER, SICHERUNG_ZIEL
+#   ftp-passwort         Passwort des FTP-Kontos
+#   sicherung-passwort   Passwort des Verzeichnisschutzes vor sicherung.php
+#
+# WordPress selbst (wp-admin, wp-includes) wird nicht geholt, das lässt sich neu herunterladen.
+# Alte Stände hebt das Programm nicht auf, das übernimmt die Sicherung des Zielordners.
+# Rückgabewerte: 0 alles gesichert, 1 Fehler. Bei einem Fehler bleibt der letzte gute Stand liegen.
+set -u
+umask 077
+
+KONFIG=${WORDPRESS_KONFIG:-$HOME/.config/wordpress}
+ZUSTAND=${XDG_STATE_HOME:-$HOME/.local/state}/wordpress-sichern
+PROTOKOLL=$ZUSTAND/protokoll.log
+mkdir -p "$ZUSTAND"
+
+meldung() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" | tee -a "$PROTOKOLL"; }
+fehler() { meldung "FEHLER: $*"; exit 1; }
+
+case "${1:-}" in
+    ""|--stand) ;;
+    -h|--help) sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "unbekannte Option: $1" >&2; exit 1 ;;
+esac
+
+[ -r "$KONFIG/zugang.env" ] || fehler "$KONFIG/zugang.env fehlt"
+. "$KONFIG/zugang.env"
+for v in FTP_HOST FTP_BENUTZER SICHERUNG_URL SICHERUNG_BENUTZER SICHERUNG_ZIEL; do
+    [ -n "${!v:-}" ] || fehler "$v fehlt in $KONFIG/zugang.env"
+done
+for d in ftp-passwort sicherung-passwort; do [ -s "$KONFIG/$d" ] || fehler "$KONFIG/$d fehlt"; done
+
+if [ "${1:-}" = --stand ]; then
+    ls -l --time-style='+%d.%m.%Y %H:%M' "$SICHERUNG_ZIEL" 2>/dev/null || echo "noch keine Sicherung"
+    echo "-- Protokoll"; tail -n 6 "$PROTOKOLL" 2>/dev/null
+    exit 0
+fi
+
+# Der übergeordnete Ordner muss da sein: Fehlt er, ist die Datenplatte nicht eingehängt.
+[ -d "$(dirname "$SICHERUNG_ZIEL")" ] || fehler "$(dirname "$SICHERUNG_ZIEL") fehlt, Platte nicht eingehängt?"
+mkdir -p "$SICHERUNG_ZIEL/dateien" || fehler "Zielordner nicht anlegbar"
+exec 9> "$ZUSTAND/lauf.lock"
+flock -n 9 || fehler "ein anderer Lauf ist noch aktiv"
+
+# ftp:list-options -a zeigt auch Dateien mit Punkt am Anfang, etwa die .htaccess.
+ftp() {
+    LFTP_PASSWORD="$(cat "$KONFIG/ftp-passwort")" lftp --env-password -u "$FTP_BENUTZER" -e "set cmd:fail-exit yes; \
+set ftp:ssl-force true; set ftp:list-options -a; set net:timeout 30; set net:max-retries 5; \
+set net:reconnect-interval-base 10; set net:reconnect-interval-max 60; set net:connection-limit 3; \
+set xfer:clobber on; $1; bye" "$FTP_HOST"
+}
+
+# 1. Datenbank auf dem Server in eine Datei schreiben lassen
+antwort=$(printf 'user = "%s:%s"\n' "$SICHERUNG_BENUTZER" "$(cat "$KONFIG/sicherung-passwort")" |
+    curl -sS -K - --retry 3 --max-time 330 "$SICHERUNG_URL" 2>&1)
+case "$antwort" in "OK "*) ;; *) fehler "Serverskript: $(head -c 300 <<< "$antwort" | tr '\n' ' ')" ;; esac
+
+# 2. Datei holen, auf Vollständigkeit prüfen und erst dann die alte ersetzen
+neu=$SICHERUNG_ZIEL/datenbank.sql.gz.neu
+ftp "get sicherung/daten/datenbank.sql.gz -o \"$neu\"" >/dev/null || fehler "Datenbank nicht geholt"
+gzip -t "$neu" 2>/dev/null && [[ "$(zcat "$neu" | tail -c 300)" == *"Dump completed"* ]] ||
+    { rm -f "$neu"; fehler "Datenbank unvollständig, alte Fassung behalten"; }
+mv -f "$neu" "$SICHERUNG_ZIEL/datenbank.sql.gz"
+
+# 3. Dateien spiegeln, ohne WordPress selbst und ohne Zwischenstände von Updates
+ftp "mirror --delete --no-perms --parallel=2 -x ^wp-admin/ -x ^wp-includes/ -x ^sicherung/daten/ \
+-x ^wp-content/upgrade -x ^wp-content/cache/ . \"$SICHERUNG_ZIEL/dateien\"" >/dev/null || fehler "Dateien nicht vollständig geholt"
+for d in wp-config.php .htaccess wp-content/index.php; do
+    [ -s "$SICHERUNG_ZIEL/dateien/$d" ] || fehler "$d fehlt in der Kopie"
+done
+
+meldung "gesichert: $(zcat "$SICHERUNG_ZIEL/datenbank.sql.gz" | grep -ac '^CREATE TABLE') Tabellen," \
+    "$(find "$SICHERUNG_ZIEL/dateien" -type f | wc -l) Dateien," \
+    "$(find "$SICHERUNG_ZIEL/dateien/wp-content/plugins" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l) Plugins," \
+    "zusammen $(du -sh "$SICHERUNG_ZIEL" | cut -f1)"

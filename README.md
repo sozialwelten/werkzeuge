@@ -24,6 +24,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `mailman-suche` | durchsucht abonnierte Mailinglisten einzeln oder gemeinsam über `mbox-suche`. Kennt Listen, Archivordner und Freigabe aus `mailman-listen.toml`, kennzeichnet Treffer mit dem Listennamen und bringt mit `holen` die Archive auf den aktuellen Stand. Ausführlich in `man mailman-suche` | `python3` ab 3.11, für `-i` `fzf` und `less` |
 | `daten-sichern` | sichert einen Datenordner verschlüsselt mit [restic](https://restic.net) auf eine zweite Platte, als täglicher Schnappschuss mit Ablaufregel, und legt die Textdateien daraus zusätzlich als ein gepacktes Archiv in einen Nextcloud-Ordner. Prüft vorher, ob die zweite Platte wirklich eingehängt ist. Ausführlich in `man daten-sichern` | `restic`, `zstd` |
 | `castopod-sichern` | sichert eine [Castopod](https://castopod.org)-Installation von einem Webspace ohne eigenen Server: Datenbank über ein kleines PHP-Skript, Medien und Einstellungen über FTPS. Prüft die Datenbank auf Vollständigkeit, bevor sie die vorige ersetzt. Ausführlich in `man castopod-sichern` | `lftp`, `curl`, auf dem Server PHP 8 und `mariadb-dump` |
+| `wordpress-sichern` | sichert eine WordPress-Installation von einem Webspace ohne eigenen Server: Datenbank über ein kleines PHP-Skript, Dateien über FTPS mit einem Konto, das nur lesen darf. Prüft die Datenbank auf Vollständigkeit, bevor sie die vorige ersetzt. Ausführlich in `man wordpress-sichern` | `lftp`, `curl`, auf dem Server PHP 8 und `mariadb-dump` |
 | `tonspur` | zieht die Tonspur aus Videodateien und legt sie als `.m4a` im Ordner `audio` neben dem Videoordner ab, ohne neu zu kodieren, also schnell und ohne Verlust. Überschreibt nichts. Ausführlich in `man tonspur` | `ffmpeg` |
 | `noscribe` | startet [noScribe](https://github.com/kaixxx/noScribe) von Kai Dröge, ein Programm zur lokalen Transkription, aus seiner Installation mit eigener venv, im aktuellen Ordner oder in dem, den `NOSCRIBE_ORDNER` nennt. noScribe selbst steht unter GPL-3.0 und gehört nicht zu diesem Repo. Ausführlich in `man noscribe` | eine noScribe-Installation, Standard `~/opt/noScribe` mit venv |
 
@@ -277,6 +278,22 @@ Einrichten:
 
 Alte Stände hebt das Programm nicht auf. Liegt der Zielordner auf dem Datenlaufwerk, übernimmt das `daten-sichern`. Protokoll in `~/.local/state/castopod-sichern/protokoll.log`.
 
+## wordpress-sichern
+
+    wordpress-sichern            Datenbank und Dateien holen
+    wordpress-sichern --stand    Zielordner und letzte Protokollzeilen
+
+Arbeitet wie `castopod-sichern`. Die Datenbank schreibt `wordpress/sicherung.php` auf dem Server in einen Ordner, der für den Abruf im Netz gesperrt ist. WordPress selbst (`wp-admin`, `wp-includes`) wird nicht geholt. Das FTP-Konto braucht nur die Rechte zum Lesen und Auflisten.
+
+Einrichten:
+
+1. Im Ordner von WordPress einen Ordner `sicherung` anlegen. Hinein kommen `wordpress/sicherung.php`, `wordpress/htaccess.beispiel` als `.htaccess` mit angepasstem Pfad und eine `.htpasswd`.
+2. In `~/.config/wordpress` (Rechte 700) die Dateien `zugang.env`, `ftp-passwort` und `sicherung-passwort` anlegen (Rechte 600). Die Angaben in `zugang.env` beschreibt die Manpage, ebenso das Zurückspielen.
+
+### wordpress/blog-datensparsam.php
+
+Ein kleines Plugin für einen Blog, der über das Plugin [ActivityPub](https://github.com/Automattic/wordpress-activitypub) am Fediverse teilnimmt. Es kommt nach `wp-content/mu-plugins/` und ist dort ohne Einschalten aktiv. Einmal am Tag löscht es zwischengespeicherte Profile fremder Konten, wenn sie älter als ein Tag sind und mit dem Blog nichts zu tun haben, und Nachrichten im Eingang nach 30 Tagen. Profile von Followern, Gefolgten, Blockierten und Kommentierenden bleiben. Außerdem schaltet es das Emoji-Skript von WordPress ab, das im Browser etwas zwischenspeichert und bei älteren Browsern Bilder von `s.w.org` lädt.
+
 ## aliase
 
 Kleine Shell-Aliase, die auf allen Rechnern gelten sollen. Einbinden mit einer Zeile in `~/.bash_aliases`:
@@ -331,9 +348,9 @@ Im Ordner `systemd` liegen Einheiten, die als Benutzer laufen, ohne `sudo`. `ein
 
 `daten-sichern.timer` startet `daten-sichern.service` täglich um 21:15 Uhr, nach dem Ende der Tagesarbeit. Mit `Persistent=true` holt systemd einen verpassten Lauf nach dem nächsten Hochfahren nach. Die Einheit hat `ConditionPathIsMountPoint=/mnt/daten`: Auf einem Rechner ohne dieses Laufwerk überspringt systemd sie, deshalb kann `einrichten` sie überall installieren. Der Dienst läuft mit niedriger Priorität für Rechenzeit und Plattenzugriffe.
 
-`castopod-sichern.service` hat keinen eigenen Timer. Einmal eingeschaltet, läuft er jedes Mal vor `daten-sichern.service`, damit der frische Stand mitgesichert wird. Scheitert er, läuft `daten-sichern` trotzdem. Ohne `~/.config/castopod/zugang.env` überspringt systemd ihn.
+`castopod-sichern.service` und `wordpress-sichern.service` haben keinen eigenen Timer. Einmal eingeschaltet, laufen sie jedes Mal vor `daten-sichern.service`, damit der frische Stand mitgesichert wird. Scheitert einer, läuft `daten-sichern` trotzdem. Ohne `~/.config/castopod/zugang.env` oder `~/.config/wordpress/zugang.env` überspringt systemd den jeweiligen Dienst.
 
-    systemctl --user enable castopod-sichern.service
+    systemctl --user enable castopod-sichern.service wordpress-sichern.service
 
 ## Persönliche Pfade
 
@@ -364,4 +381,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
 - `jahresuebersicht`: GPL-3.0-or-later, die eingebetteten Symbole aus Tabler Icons von Paweł Kuna unter MIT-Lizenz (Hinweis in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `brief`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `mailman-suche`, `mailman-archiv-holen`, `man/`, `daten-sichern`, `castopod-sichern`, `castopod/`, `tonspur`, `noscribe`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `brief`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `mailman-suche`, `mailman-archiv-holen`, `man/`, `daten-sichern`, `castopod-sichern`, `castopod/`, `wordpress-sichern`, `wordpress/`, `tonspur`, `noscribe`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`

@@ -1,0 +1,10 @@
+# Als .htaccess in den Ordner sicherung/ der WordPress-Installation legen und den Pfad anpassen.
+# Die .htpasswd daneben: printf 'sicherung:%s\n' "$(openssl passwd -apr1)" > .htpasswd
+AuthType Basic
+AuthName "Sicherung"
+AuthUserFile /voller/pfad/zu/wordpress/sicherung/.htpasswd
+Require valid-user
+ErrorDocument 401 default
+<IfModule mod_rewrite.c>
+RewriteEngine Off
+</IfModule>
