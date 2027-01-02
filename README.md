@@ -25,6 +25,7 @@ Kleine Kommandozeilenwerkzeuge für den Alltag unter Linux.
 | `daten-sichern` | sichert einen Datenordner verschlüsselt mit [restic](https://restic.net) auf eine zweite Platte, als täglicher Schnappschuss mit Ablaufregel, und legt die Textdateien daraus zusätzlich als ein gepacktes Archiv in einen Nextcloud-Ordner. Prüft vorher, ob die zweite Platte wirklich eingehängt ist. Ausführlich in `man daten-sichern` | `restic`, `zstd` |
 | `castopod-sichern` | sichert eine [Castopod](https://castopod.org)-Installation von einem Webspace ohne eigenen Server: Datenbank über ein kleines PHP-Skript, Medien und Einstellungen über FTPS. Prüft die Datenbank auf Vollständigkeit, bevor sie die vorige ersetzt. Ausführlich in `man castopod-sichern` | `lftp`, `curl`, auf dem Server PHP 8 und `mariadb-dump` |
 | `wordpress-sichern` | sichert eine WordPress-Installation von einem Webspace ohne eigenen Server: Datenbank über ein kleines PHP-Skript, Dateien über FTPS mit einem Konto, das nur lesen darf. Prüft die Datenbank auf Vollständigkeit, bevor sie die vorige ersetzt. Ausführlich in `man wordpress-sichern` | `lftp`, `curl`, auf dem Server PHP 8 und `mariadb-dump` |
+| `musik-player` | bringt eine Musikbibliothek auf einen MP3-Player mit Speicherkarte: kopiert nur Neues und Geändertes, löscht Überzähliges nach Rückfrage, liest auf Wunsch alles zurück und hängt den Player aus. Ausführlich in `man musik-player` | Python 3, `udisksctl` |
 | `tonspur` | zieht die Tonspur aus Videodateien und legt sie als `.m4a` im Ordner `audio` neben dem Videoordner ab, ohne neu zu kodieren, also schnell und ohne Verlust. Überschreibt nichts. Ausführlich in `man tonspur` | `ffmpeg` |
 | `noscribe` | startet [noScribe](https://github.com/kaixxx/noScribe) von Kai Dröge, ein Programm zur lokalen Transkription, aus seiner Installation mit eigener venv, im aktuellen Ordner oder in dem, den `NOSCRIBE_ORDNER` nennt. noScribe selbst steht unter GPL-3.0 und gehört nicht zu diesem Repo. Ausführlich in `man noscribe` | eine noScribe-Installation, Standard `~/opt/noScribe` mit venv |
 
@@ -294,6 +295,16 @@ Einrichten:
 
 Ein kleines Plugin für einen Blog, der über das Plugin [ActivityPub](https://github.com/Automattic/wordpress-activitypub) am Fediverse teilnimmt. Es kommt nach `wp-content/mu-plugins/` und ist dort ohne Einschalten aktiv. Einmal am Tag löscht es zwischengespeicherte Profile fremder Konten, wenn sie älter als ein Tag sind und mit dem Blog nichts zu tun haben, und Nachrichten im Eingang nach 30 Tagen. Profile von Followern, Gefolgten, Blockierten und Kommentierenden bleiben. Außerdem schaltet es das Emoji-Skript von WordPress ab, das im Browser etwas zwischenspeichert und bei älteren Browsern Bilder von `s.w.org` lädt.
 
+## musik-player
+
+    musik-player              übertragen, mit Übersicht und Rückfrage
+    musik-player --probe      nur zeigen, was geschehen würde
+    musik-player --pruefen    danach alles zurücklesen und vergleichen
+
+Auf dem Player gehört dem Programm nur der Ordner `Musik`. Übertragen werden nur Musikdateien, Hörbuchordner, Videos und Cover bleiben weg. Größe und Änderungszeit jeder Vorlage stehen in einer kleinen Datei auf dem Player, weil FAT Zeiten ohne Zeitzone speichert und nach der Zeitumstellung sonst alles neu kopiert würde.
+
+Der Player wird an seinem Modellnamen oder am Namen der Karte erkannt. Voreingestellt ist der Surfans F20, andere Geräte lassen sich über `MUSIK_PLAYER_MODELL` und `MUSIK_PLAYER_NAME` eintragen.
+
 ## aliase
 
 Kleine Shell-Aliase, die auf allen Rechnern gelten sollen. Einbinden mit einer Zeile in `~/.bash_aliases`:
@@ -361,6 +372,7 @@ Persönliche Ordner stehen nicht im Repo, weder im Code noch in den Einheiten od
 | `BRIEFVORLAGE` | `brief` | Pfad der Briefvorlage, alternativ `--vorlage` |
 | `KONTOABRUF_ORDNER` | `kontoabruf` | Ordner der Kontoexporte mit `kontoabruf.json` |
 | `MAILMAN_LISTEN` | `mailman-suche` | Listenverzeichnis |
+| `MUSIK_ORDNER` | `musik-player` | Ordner der Musikbibliothek, alternativ `--quelle` |
 | `REPOS_ABGLEICH_LISTE` | `repos-abgleich` | Liste der Repos, alternativ `--liste` |
 | `TEXTZIEL` | `daten-sichern` | Ordner für das Textarchiv |
 | `GEMEINSAME_ALIASE` | `einrichten`, systemd | Ort der persönlichen Alias-Datei, siehe systemd |
@@ -381,4 +393,4 @@ Neue Werkzeuge: Datei ohne Endung in diesen Ordner legen, mit `chmod +x` ausfüh
 
 - `pdf_reduktion`: shrinkpdf von Alfred Klomp, angepasst von Vivek Gite, BSD-3-Clause (Lizenztext in der Datei)
 - `jahresuebersicht`: GPL-3.0-or-later, die eingebetteten Symbole aus Tabler Icons von Paweł Kuna unter MIT-Lizenz (Hinweis in der Datei)
-- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `brief`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `mailman-suche`, `mailman-archiv-holen`, `man/`, `daten-sichern`, `castopod-sichern`, `castopod/`, `wordpress-sichern`, `wordpress/`, `tonspur`, `noscribe`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`
+- `bestand`, `obsidian_ordnen`, `kontoauswertung`, `kontoabruf`, `post`, `brief`, `cr2`, `matrix-commander-aktualisieren`, `matrix-senden`, `einrichten`, `aliase`, `trialog_abende`, `ablage_bericht`, `mailregeln-abgleich`, `repos-abgleich`, `mbox-suche`, `mailman-suche`, `mailman-archiv-holen`, `man/`, `daten-sichern`, `castopod-sichern`, `castopod/`, `wordpress-sichern`, `wordpress/`, `musik-player`, `tonspur`, `noscribe`, `tmux.conf`, `systemd/`: GPL-3.0-or-later, Lizenztext in `LICENSE`

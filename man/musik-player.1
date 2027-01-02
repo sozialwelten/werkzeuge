@@ -1,0 +1,98 @@
+.TH MUSIK-PLAYER 1 "Januar 2027" "werkzeuge" "Werkzeuge"
+.nh
+.SH NAME
+musik-player \- eine Musikbibliothek auf einen MP3-Player mit Speicherkarte übertragen
+.SH ÜBERSICHT
+.B musik-player
+.RB [ \-\-quelle
+.IR ORDNER ]
+.RB [ \-\-ohne
+.IR ORDNER ]
+.RB [ \-\-probe " | " \-\-pruefen ]
+.RB [ \-j ]
+.SH BESCHREIBUNG
+.B musik-player
+bringt den Ordner
+.B Musik
+auf einem MP3-Player auf den Stand der Bibliothek. Kopiert wird nur, was neu oder
+geändert ist. Was in der Bibliothek nicht mehr vorkommt, wird auf dem Player
+gelöscht. Alles außerhalb des Ordners
+.B Musik
+bleibt unberührt.
+.PP
+Vor dem Schreiben zeigt das Programm, was zu tun ist und was gelöscht würde, und
+fragt nach. Danach hängt es den Player aus. Erst nach der Meldung, dass er
+abgezogen werden darf, ist alles geschrieben.
+.PP
+Übertragen werden nur Musikdateien. Videos, Cover und Textdateien bleiben weg,
+ebenso Ordner mit den Namen Hörbücher, Hörbuch, Hoerbuecher und Audiobooks.
+Zeichen, die das Dateisystem FAT in Namen nicht erlaubt, werden auf dem Player zu
+einem Unterstrich.
+.SS Nach dem Abziehen
+Meldet der Player, dass keine Speicherkarte eingelegt ist, hilft ein Neustart.
+Beobachtet am Surfans F20 nach dem ersten Übertragen.
+.SS Woran Änderungen erkannt werden
+FAT speichert Zeiten ohne Zeitzone. Nach der Zeitumstellung sähe deshalb jede
+Datei geändert aus. Das Programm merkt sich Größe und Änderungszeit der Vorlage
+in der Datei
+.B .musik\-player.json
+auf dem Player. Ein Titel wird eingetragen, wenn er ganz kopiert ist. Nach einem
+Abbruch geht es beim nächsten Lauf dort weiter.
+.SH OPTIONEN
+.TP
+.BI \-\-quelle " ORDNER"
+Ordner der Bibliothek, Standard ist der Wert von
+.BR MUSIK_ORDNER .
+.TP
+.BI \-\-ohne " ORDNER"
+lässt Ordner mit diesem Namen aus, mehrfach möglich.
+.TP
+.B \-\-probe
+zeigt nur, was geschehen würde.
+.TP
+.B \-\-pruefen
+liest nach dem Übertragen alle Titel vom Player zurück und vergleicht sie mit der
+Bibliothek. Abweichende kopiert der nächste Lauf neu. Findet Lesefehler einer
+Karte früh, dauert aber so lange wie ein voller Lesedurchgang.
+.TP
+.BR \-j ", " \-\-ja
+überträgt ohne Rückfrage. Würde mehr als die Hälfte der Titel gelöscht, bricht
+das Programm trotzdem ab.
+.TP
+.BR \-h ", " \-\-help
+Kurzbeschreibung zeigen.
+.SH UMGEBUNG
+.TP
+.B MUSIK_ORDNER
+Ordner der Bibliothek.
+.TP
+.B MUSIK_PLAYER_MODELL
+Modellname, mit dem sich der Player über USB meldet, Standard
+.BR "HIFI PLAYER" .
+.B lsblk \-o NAME,MODEL,LABEL
+zeigt ihn.
+.TP
+.B MUSIK_PLAYER_NAME
+Name des Dateisystems auf der Karte, Standard
+.BR SURFANS .
+Damit wird die Karte auch im Kartenleser erkannt.
+.SH RÜCKGABEWERT
+0, wenn alles übertragen ist, 1 bei Fehlern, 130 nach einem Abbruch mit Strg+C.
+.SH VORAUSSETZUNGEN
+Python 3,
+.B lsblk
+und
+.B findmnt
+(util\-linux),
+.B udisksctl
+(udisks2). Getestet mit einem Surfans F20.
+.SH BEISPIELE
+.nf
+musik\-player \-\-probe
+musik\-player
+musik\-player \-\-pruefen
+musik\-player \-\-ohne lofi
+.fi
+.SH SIEHE AUCH
+.BR lsblk (8),
+.BR udisksctl (1)

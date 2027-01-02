@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""musik-player: eine Musikbibliothek auf einen MP3-Player mit Speicherkarte übertragen.
+
+Aufruf:
+  musik-player             übertragen, was neu oder geändert ist, Überzähliges löschen
+  musik-player --probe     nur zeigen, was geschehen würde
+  musik-player --pruefen   danach alles vom Player zurücklesen und vergleichen
+
+Die Bibliothek steht in der Umgebungsvariable MUSIK_ORDNER oder hinter --quelle.
+Auf dem Player gehört dem Programm nur der Ordner Musik, alles andere bleibt unberührt.
+Rückgabewerte: 0 alles übertragen, 1 Fehler oder einzelne Dateien fehlen, 130 abgebrochen.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import unicodedata
+from pathlib import Path
+
+MODELL = os.environ.get("MUSIK_PLAYER_MODELL", "HIFI PLAYER")
+NAME = os.environ.get("MUSIK_PLAYER_NAME", "SURFANS")
+ZIEL = "Musik"
+LISTE = ".musik-player.json"
+TON = {"mp3", "mp2", "flac", "ogg", "m4a", "aac", "wav", "wma", "ape", "aif", "aiff", "dsf", "dff"}
+TON_FREMD = {"opus", "mka", "mpc", "wv", "tta", "m4b"}
+OHNE = ["Hörbücher", "Hörbuch", "Hoerbuecher", "Audiobooks"]
+RESERVE = 50_000_000
+BLOCK = 1 << 20
+
+
+def ende(text, code=1):
+    print(text, file=sys.stderr)
+    sys.exit(code)
+
+
+def ruf(*befehl):
+    return subprocess.run(befehl, capture_output=True, text=True)
+
+
+def mb(n):
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB"
+
+
+def schluessel(pfad):
+    """FAT unterscheidet Groß- und Kleinschreibung nicht."""
+    return pfad.casefold()
+
+
+def fat_name(teil):
+    """Ein Ordner- oder Dateiname, wie ihn FAT erlaubt."""
+    teil = unicodedata.normalize("NFC", teil)
+    teil = "".join("_" if z in '"*/:<>?\\|' or ord(z) < 32 or ord(z) == 127 else z for z in teil)
+    kurz = teil.rstrip(". ")
+    return (kurz + "_" * (len(teil) - len(kurz))).lstrip(" ") or "_"
+
+
+def finde_player():
+    r = ruf("lsblk", "-J", "--list", "-o", "KNAME,PKNAME,PATH,MODEL,LABEL,FSTYPE,MOUNTPOINT,RO")
+    if r.returncode:
+        ende(f"lsblk: {r.stderr.strip()}")
+    geraete = json.loads(r.stdout)["blockdevices"]
+    platten = {g["kname"] for g in geraete if MODELL and MODELL in (g.get("model") or "")}
+    treffer = [g for g in geraete if g.get("fstype") in ("vfat", "exfat")
+               and (g["kname"] in platten or g.get("pkname") in platten or (NAME and g.get("label") == NAME))]
+    if not treffer:
+        if platten:
+            ende("Player gefunden, aber ohne lesbare Karte. Ein paar Sekunden warten und noch einmal versuchen.")
+        ende("Kein Player gefunden. Anschließen, einschalten und Datenübertragung wählen.")
+    if len(treffer) > 1:
+        ende("Mehrere passende Laufwerke: " + ", ".join(g["path"] for g in treffer) + ". Bitte nur eins anschließen.")
+    return treffer[0]["path"]
+
+
+def einhaengepunkt(geraet):
+    r = ruf("findmnt", "-J", "-S", geraet, "-o", "TARGET")
+    if r.returncode or not r.stdout.strip():
+        return None
+    return Path(json.loads(r.stdout)["filesystems"][0]["target"])
+
+
+def einhaengen(geraet):
+    punkt = einhaengepunkt(geraet)
+    if not punkt:
+        r = ruf("udisksctl", "mount", "-b", geraet)
+        punkt = einhaengepunkt(geraet)
+        if not punkt:
+            ende(f"Player ließ sich nicht einhängen: {r.stderr.strip()}")
+    if os.statvfs(punkt).f_flag & os.ST_RDONLY:
+        ende(f"{geraet} ist nur lesbar eingehängt. Das deutet auf einen Fehler im Dateisystem hin, nichts geändert.")
+    return punkt
+
+
+def aushaengen(geraet):
+    for _ in range(5):
+        r = ruf("udisksctl", "unmount", "-b", geraet)
+        if r.returncode == 0:
+            return True
+        time.sleep(1)
+    print(f"Aushängen nicht möglich: {r.stderr.strip()}\nPlayer noch nicht abziehen.", file=sys.stderr)
+    return False
+
+
+def bibliothek(quelle, ohne):
+    """{Schlüssel: (Zielpfad, Quellpfad, Größe, Änderungszeit)} und Hinweise."""
+    aus = {schluessel(unicodedata.normalize("NFC", o)) for o in ohne}
+    dateien, hinweise, ausgelassen = {}, [], {}
+    for ordner, unter, namen in os.walk(quelle, onerror=lambda f: ende(f"Nicht lesbar: {f.filename}")):
+        rest = []
+        for u in sorted(unter):
+            if u.startswith("."):
+                continue
+            if schluessel(unicodedata.normalize("NFC", u)) in aus:
+                ausgelassen[u] = sum(len(d) for _, _, d in os.walk(Path(ordner) / u))
+                continue
+            rest.append(u)
+        unter[:] = rest
+        for n in sorted(namen):
+            if n.startswith("."):
+                continue
+            p = Path(ordner) / n
+            endung = p.suffix[1:].lower()
+            rel = p.relative_to(quelle)
+            if endung in TON_FREMD:
+                hinweise.append(f"Format unbekannt für den Player: {rel}")
+            if endung not in TON:
+                continue
+            s = p.stat()
+            ziel = "/".join(fat_name(t) for t in rel.parts)
+            k = schluessel(ziel)
+            if k in dateien:
+                hinweise.append(f"Gleicher Name auf dem Player wie {dateien[k][1].relative_to(quelle)}: {rel}")
+                continue
+            dateien[k] = (ziel, p, s.st_size, int(s.st_mtime))
+    return dateien, hinweise, ausgelassen
+
+
+def auf_dem_player(wurzel):
+    da = {}
+    for ordner, _, namen in os.walk(wurzel, onerror=lambda f: ende(f"Auf dem Player nicht lesbar: {f.filename}")):
+        for n in namen:
+            p = Path(ordner) / n
+            rel = p.relative_to(wurzel).as_posix()
+            if rel != LISTE:
+                da[schluessel(unicodedata.normalize("NFC", rel))] = (p, p.stat().st_size)
+    return da
+
+
+def liste_lesen(wurzel):
+    try:
+        d = json.loads((wurzel / LISTE).read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def liste_schreiben(wurzel, stand):
+    neu = wurzel / (LISTE + ".neu")
+    with open(neu, "w", encoding="utf-8") as f:
+        json.dump(stand, f, ensure_ascii=False, separators=(",", ":"))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(neu, wurzel / LISTE)
+
+
+def kopiere(von, nach):
+    nach.parent.mkdir(parents=True, exist_ok=True)
+    with open(von, "rb") as a, open(nach, "wb") as b:
+        shutil.copyfileobj(a, b, BLOCK)
+        b.flush()
+        os.fsync(b.fileno())
+
+
+def gleich(a, b):
+    with open(a, "rb") as x, open(b, "rb") as y:
+        while True:
+            s, t = x.read(BLOCK), y.read(BLOCK)
+            if s != t:
+                return False
+            if not s:
+                return True
+
+
+class Anzeige:
+    def __init__(self, was, anzahl, menge):
+        self.was, self.anzahl, self.menge = was, anzahl, max(menge, 1)
+        self.n = self.getan = 0
+        self.start = self.zuletzt = time.monotonic()
+
+    def weiter(self, groesse):
+        self.n += 1
+        self.getan += groesse
+        jetzt = time.monotonic()
+        fertig = self.n == self.anzahl
+        if not fertig and jetzt - self.zuletzt < (0.5 if sys.stdout.isatty() else 60):
+            return
+        self.zuletzt = jetzt
+        dauer = jetzt - self.start
+        rest = dauer / max(self.getan, 1) * max(self.menge - self.getan, 0)
+        text = (f"{self.was} {self.n}/{self.anzahl}, {mb(self.getan)} von {mb(self.menge)}, "
+                f"{self.getan / 1e6 / max(dauer, 0.001):.1f} MB/s, noch {int(rest // 60)}:{int(rest % 60):02d} min")
+        if sys.stdout.isatty():
+            print("\r\033[K" + text, end="\n" if fertig else "", flush=True)
+        else:
+            print(text, flush=True)
+
+
+def zeige(titel, zeilen, hoechstens=8):
+    if zeilen:
+        print(titel)
+        for z in zeilen[:hoechstens]:
+            print(f"  {z}")
+        if len(zeilen) > hoechstens:
+            print(f"  … und {len(zeilen) - hoechstens} weitere")
+
+
+def uebertrage(quelle, punkt, arg):
+    """Gibt (Liste der Fehler, übertragene Bibliothek oder None) zurück."""
+    wurzel = punkt / ZIEL
+    dateien, hinweise, ausgelassen = bibliothek(quelle, OHNE + arg.ohne)
+    if not dateien:
+        ende(f"In {quelle} liegt keine Musik, nichts geändert.")
+    da = auf_dem_player(wurzel) if wurzel.is_dir() else {}
+    stand = liste_lesen(wurzel)
+    kopieren = [k for k, (_, _, g, z) in dateien.items()
+                if k not in da or da[k][1] != g or stand.get(k) != [g, z]]
+    weg = [k for k in da if k not in dateien]
+    neu = sum(1 for k in kopieren if k not in da)
+    menge = sum(dateien[k][2] for k in kopieren)
+    frei = shutil.disk_usage(punkt).free
+    danach = frei + sum(da[k][1] for k in weg) + sum(da[k][1] for k in kopieren if k in da) - menge
+
+    print(f"Bibliothek: {len(dateien)} Titel, {mb(sum(d[2] for d in dateien.values()))}")
+    print(f"Player:     {len(da)} Dateien im Ordner {ZIEL}, {mb(frei)} frei")
+    print(f"Zu tun:     {neu} neu, {len(kopieren) - neu} geändert ({mb(menge)}), {len(weg)} löschen")
+    zeige("Ausgelassene Ordner:", [f"{o} ({n} Dateien)" for o, n in ausgelassen.items()])
+    zeige("Nicht übertragen:", hinweise)
+    zeige("Vom Player zu löschen, weil nicht mehr in der Bibliothek:", sorted(da[k][0].relative_to(wurzel).as_posix() for k in weg))
+    if danach < RESERVE:
+        ende(f"Der Platz reicht nicht, es fehlen {mb(RESERVE - danach)}. Nichts geändert.")
+    if arg.probe:
+        print("Probelauf, nichts geändert.")
+        return [], None
+    if not kopieren and not weg:
+        print("Der Player ist auf dem Stand der Bibliothek.")
+        return [], dateien
+    if arg.ja and len(weg) > 20 and len(weg) > len(da) / 2:
+        ende("Mehr als die Hälfte der Titel würde gelöscht. Das geht nur mit Rückfrage, also ohne --ja. Nichts geändert.")
+    if not arg.ja:
+        try:
+            antwort = input("Übertragen? [j/N] ")
+        except EOFError:
+            antwort = ""
+        if antwort.strip().lower() != "j":
+            print("Nichts geändert.")
+            return [], None
+
+    wurzel.mkdir(exist_ok=True)
+    fehler = []
+    stand = {k: v for k, v in stand.items() if k in dateien and k in da}
+    # Was neu kopiert oder gelöscht wird, verliert vorher seinen Eintrag. So gilt nach einem
+    # Abbruch keine halbe Datei als fertig.
+    for k in kopieren:
+        stand.pop(k, None)
+    liste_schreiben(wurzel, stand)
+    try:
+        for k in weg:
+            try:
+                da[k][0].unlink()
+            except OSError as f:
+                fehler.append(f"nicht gelöscht: {da[k][0].name} ({f.strerror})")
+        for ordner, _, _ in sorted(os.walk(wurzel), key=lambda o: -len(o[0])):
+            if Path(ordner) != wurzel and not os.listdir(ordner):
+                os.rmdir(ordner)
+        anzeige = Anzeige("Kopiert", len(kopieren), menge)
+        gesichert = time.monotonic()
+        for k in kopieren:
+            ziel, von, groesse, zeit = dateien[k]
+            try:
+                kopiere(von, wurzel / ziel)
+                if (wurzel / ziel).stat().st_size != groesse:
+                    raise OSError(0, "Größe stimmt nicht, wurde die Datei gerade geändert?")
+                stand[k] = [groesse, zeit]
+            except OSError as f:
+                fehler.append(f"{ziel}: {f.strerror}")
+                if not wurzel.is_dir():
+                    fehler.append("Der Player ist nicht mehr erreichbar.")
+                    return fehler, None
+            anzeige.weiter(groesse)
+            if time.monotonic() - gesichert > 30:
+                liste_schreiben(wurzel, stand)
+                gesichert = time.monotonic()
+    finally:
+        if wurzel.is_dir():
+            liste_schreiben(wurzel, stand)
+    return fehler, dateien
+
+
+def pruefe(wurzel, dateien):
+    """Vergleicht jeden Titel. Abweichende verlieren ihren Eintrag, der nächste Lauf kopiert sie neu."""
+    fehler, stand = [], liste_lesen(wurzel)
+    anzeige = Anzeige("Geprüft", len(dateien), sum(d[2] for d in dateien.values()))
+    for k, (ziel, von, groesse, _) in dateien.items():
+        try:
+            if not gleich(von, wurzel / ziel):
+                raise OSError(0, "Inhalt weicht ab")
+        except OSError as f:
+            fehler.append(f"{ziel}: {f.strerror}")
+            stand.pop(k, None)
+        anzeige.weiter(groesse)
+    if fehler:
+        liste_schreiben(wurzel, stand)
+        fehler.append("Der nächste Lauf kopiert diese Titel neu.")
+    return fehler
+
+
+def main():
+    a = argparse.ArgumentParser(prog="musik-player", description="Musikbibliothek auf einen MP3-Player übertragen")
+    a.add_argument("--quelle", default=os.environ.get("MUSIK_ORDNER"), help="Ordner der Bibliothek, Standard aus MUSIK_ORDNER")
+    a.add_argument("--ohne", action="append", default=[], metavar="ORDNER", help="Ordner mit diesem Namen auslassen, mehrfach möglich")
+    a.add_argument("--probe", action="store_true", help="nur zeigen, was geschehen würde")
+    a.add_argument("--pruefen", action="store_true", help="danach alles zurücklesen und mit der Bibliothek vergleichen")
+    a.add_argument("-j", "--ja", action="store_true", help="ohne Rückfrage übertragen")
+    arg = a.parse_args()
+    if arg.probe and arg.pruefen:
+        ende("--probe und --pruefen schließen sich aus.")
+    if not arg.quelle:
+        ende("MUSIK_ORDNER ist nicht gesetzt und --quelle fehlt.")
+    quelle = Path(arg.quelle).expanduser()
+    if not quelle.is_dir():
+        ende(f"Die Bibliothek {quelle} gibt es nicht.")
+
+    geraet = finde_player()
+    fehler, code = [], 0
+    try:
+        fehler, dateien = uebertrage(quelle, einhaengen(geraet), arg)
+        if arg.pruefen and dateien:
+            # Aus- und wieder einhängen, damit vom Player gelesen wird und nicht aus dem Zwischenspeicher.
+            print("Schreibe Reste auf den Player ...", flush=True)
+            if aushaengen(geraet):
+                fehler += pruefe(einhaengen(geraet) / ZIEL, dateien)
+    except KeyboardInterrupt:
+        print("\nAbgebrochen. Der nächste Lauf macht dort weiter.")
+        code = 130
+    except OSError as f:
+        fehler.append(str(f))
+    finally:
+        if einhaengepunkt(geraet):
+            print("Hänge den Player aus ...", flush=True)
+            if aushaengen(geraet):
+                print("Player ist ausgehängt und darf abgezogen werden.")
+            else:
+                code = code or 1
+    if fehler:
+        zeige(f"FEHLER ({len(fehler)}):", fehler, 20)
+        code = code or 1
+    elif not code and arg.pruefen and dateien:
+        print("Alles stimmt mit der Bibliothek überein.")
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()
